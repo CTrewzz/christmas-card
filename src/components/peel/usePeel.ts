@@ -2,7 +2,7 @@
 
 import { createContext, destroyContext, domToCanvas, type Context } from "modern-screenshot";
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent, type RefObject } from "react";
-import { CARD_H, CARD_W } from "@/lib/card";
+import type { Layout } from "@/lib/card";
 import { gsap, reducedMotion } from "../motion";
 import { PageCurl } from "./PageCurl";
 
@@ -22,9 +22,9 @@ const R_MAX = 42;
 const TEXTURE_MAX = 2048;
 /** Timings in seconds: the flap trails the pointer a little, and lets go slowly. */
 const TIME = { follow: 0.28, springBack: 0.8, releaseOpen: 0.9, open: 1.3, close: 1.0 };
-const CORNERS = [[0, 0], [CARD_W, 0], [0, CARD_H], [CARD_W, CARD_H]] as const;
+const corners = ({ w, h }: Layout) => [[0, 0], [w, 0], [0, h], [w, h]] as const;
 /** Click or button: peel from the top-right corner toward the bottom left. */
-const AUTO = { o: { x: CARD_W - 4, y: 4 }, n: { x: 0.78, y: -0.63 } };
+const auto = ({ w }: Layout) => ({ o: { x: w - 4, y: 4 }, n: { x: 0.78, y: -0.63 } });
 
 type Vec = { x: number; y: number };
 type Pull = { o: Vec; n: Vec; d: number };
@@ -37,19 +37,19 @@ const unit = (v: Vec) => {
 const radius = (d: number) => Math.min(R_MAX, Math.max(0.5, d * 0.2));
 /** Axis offset that puts the grabbed point o under the pointer, d away along -n. */
 const axis = ({ o, n, d }: Pull) => dot(o, n) - (d + Math.PI * radius(d)) / 2;
-const extent = (n: Vec) => CORNERS.map(([x, y]) => x * n.x + y * n.y);
+const extent = (n: Vec, s: Layout) => corners(s).map(([x, y]) => x * n.x + y * n.y);
 /** Share of the card that has lifted, 0 to 1. */
-const peeled = (p: Pull) => {
-  const c = extent(p.n);
+const peeled = (p: Pull, s: Layout) => {
+  const c = extent(p.n, s);
   const max = Math.max(...c), min = Math.min(...c);
   return Math.min(1, Math.max(0, (max - axis(p)) / (max - min)));
 };
 /** Where the paper was grabbed: the fold leans toward `base` (the grabbed edge's outward normal, or a corner's diagonal),
  * held firmly mid-edge (large k) and loosely at a corner (small k), so a wobbly hand doesn't swing the fold wildly. */
 type Grab = { o: Vec; base: Vec; k: number };
-function grabAt(o: Vec): Grab {
-  const sx = o.x < CARD_W / 2 ? -1 : 1, sy = o.y < CARD_H / 2 ? -1 : 1;
-  const dx = Math.min(o.x, CARD_W - o.x), dy = Math.min(o.y, CARD_H - o.y);
+function grabAt(o: Vec, { w, h }: Layout): Grab {
+  const sx = o.x < w / 2 ? -1 : 1, sy = o.y < h / 2 ? -1 : 1;
+  const dx = Math.min(o.x, w - o.x), dy = Math.min(o.y, h - o.y);
   const onSide = dx < dy; // nearest edge is the left or right one
   const edge = onSide ? { x: sx, y: 0 } : { x: 0, y: sy };
   // 1 within ~140 units of a corner, fading to 0 by ~360: corners peel freely, the middle of an edge folds straight
@@ -68,7 +68,7 @@ function pullTo({ o, base, k }: Grab, p: Vec): Pull {
 
 /** Pull length at which the whole sheet has just lifted off the card (its axis past the far corner).
  * Going further only moves the paper around out of sight, which made opening and closing feel slow. */
-const fullPull = ({ o, n }: Pull) => 2 * (dot(o, n) - Math.min(...extent(n))) + 2 * PEEL_PAD - Math.PI * R_MAX;
+const fullPull = ({ o, n }: Pull, s: Layout) => 2 * (dot(o, n) - Math.min(...extent(n, s))) + 2 * PEEL_PAD - Math.PI * R_MAX;
 
 type Options = {
   open: boolean;
@@ -76,6 +76,8 @@ type Options = {
   /** False turns off dragging (a shared card with no photos). */
   enabled: boolean;
   scale: number;
+  /** Card size in card units (landscape or portrait). */
+  size: Layout;
   stageRef: RefObject<HTMLDivElement | null>;
   frontRef: RefObject<HTMLDivElement | null>;
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -83,10 +85,10 @@ type Options = {
   contentKey: unknown;
 };
 
-export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef, canvasRef, contentKey }: Options) {
+export function usePeel({ open, onOpenChange, enabled, scale, size, stageRef, frontRef, canvasRef, contentKey }: Options) {
   const [phase, setPhase] = useState<PeelPhase>(open ? "open" : "closed");
   const settled = useRef(open); // where the card is, or is animating to
-  const pull = useRef<Pull>({ ...AUTO, d: 0 });
+  const pull = useRef<Pull>({ ...auto(size), d: 0 });
   const curl = useRef<PageCurl | null | undefined>(undefined);
   const tween = useRef<gsap.core.Tween | null>(null);
   /** cur is the smoothed pointer the flap follows; ready once the snapshot is in. */
@@ -94,22 +96,23 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
   const suppressClick = useRef(false);
 
   // --- snapshot of the front, retaken (when idle) after its content changes
-  const snap = useRef<{ content: unknown; scale: number; ready: Promise<boolean> } | null>(null);
+  const snap = useRef<{ content: unknown; scale: number; size: Layout; ready: Promise<boolean> } | null>(null);
   const hasTexture = useRef(false); // some snapshot, possibly an older one, is already on the GPU
   // One capture context per card scale: it keeps fetched fonts and sticker images between snapshots
   // instead of downloading and embedding them again every time.
-  const capture = useRef<{ scale: number; context: Promise<Context<HTMLDivElement>> } | null>(null);
+  const capture = useRef<{ scale: number; size: Layout; context: Promise<Context<HTMLDivElement>> } | null>(null);
   function captureContext(front: HTMLDivElement) {
     // pixels per card unit in the snapshot: the screen's, capped by TEXTURE_MAX
-    const px = Math.min(scale * (devicePixelRatio || 1), TEXTURE_MAX / (CARD_W + 2 * PEEL_PAD));
-    if (capture.current?.scale !== px) {
+    const px = Math.min(scale * (devicePixelRatio || 1), TEXTURE_MAX / (Math.max(size.w, size.h) + 2 * PEEL_PAD));
+    if (capture.current?.scale !== px || capture.current.size !== size) {
       void capture.current?.context.then(destroyContext);
       capture.current = {
         scale: px,
+        size,
         context: createContext(front, {
           // layout size, not getBoundingClientRect(), which includes the card's fit-to-window scale
-          width: CARD_W + 2 * PEEL_PAD,
-          height: CARD_H + 2 * PEEL_PAD,
+          width: size.w + 2 * PEEL_PAD,
+          height: size.h + 2 * PEEL_PAD,
           scale: px,
           backgroundColor: null,
           style: { visibility: "visible" },
@@ -126,8 +129,8 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   function snapshot(): Promise<boolean> {
     const cached = snap.current;
-    if (cached && cached.content === contentKey && cached.scale === scale) return cached.ready;
-    const entry = { content: contentKey, scale, ready: Promise.resolve(false) };
+    if (cached && cached.content === contentKey && cached.scale === scale && cached.size === size) return cached.ready;
+    const entry = { content: contentKey, scale, size, ready: Promise.resolve(false) };
     entry.ready = (async () => {
       const front = frontRef.current;
       const renderer = getCurl();
@@ -136,10 +139,10 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
       queue.current = run.catch(() => {});
       const canvas = await run;
       // a capture that came back empty (the card's middle should be solid paper) must not replace a good one
-      const k = canvas.width / (CARD_W + 2 * PEEL_PAD);
+      const k = canvas.width / (size.w + 2 * PEEL_PAD);
       let middle = 255;
       try {
-        middle = canvas.getContext("2d")?.getImageData(Math.round((PEEL_PAD + CARD_W / 2) * k), Math.round((PEEL_PAD + CARD_H / 2) * k), 1, 1).data[3] ?? 0;
+        middle = canvas.getContext("2d")?.getImageData(Math.round((PEEL_PAD + size.w / 2) * k), Math.round((PEEL_PAD + size.h / 2) * k), 1, 1).data[3] ?? 0;
       } catch {} // a browser that won't let us read the capture back: skip the check rather than every snapshot
       if (middle < 200) {
         console.warn("Card snapshot came back blank; keeping the previous one");
@@ -147,7 +150,7 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
         return hasTexture.current;
       }
       if (snap.current !== entry) return hasTexture.current; // a newer snapshot was started; don't overwrite it
-      renderer.setTexture(canvas, CARD_W + 2 * PEEL_PAD, CARD_H + 2 * PEEL_PAD, PEEL_PAD);
+      renderer.setTexture(canvas, size.w + 2 * PEEL_PAD, size.h + 2 * PEEL_PAD, PEEL_PAD);
       hasTexture.current = true;
       return true;
     })().catch((error) => (console.error("Card snapshot failed", error), false));
@@ -165,7 +168,12 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
     if (!scale) return;
     const t = setTimeout(prewarm, 500);
     return () => clearTimeout(t);
-  }, [contentKey, scale]);
+  }, [contentKey, scale, size]);
+  // turned round (phone rotated, window resized): restart the pull from the new shape's corner, flat or fully off
+  useEffect(() => {
+    const p = { ...auto(size), d: 0 };
+    pull.current = settled.current ? { ...p, d: fullPull(p, size) } : p;
+  }, [size]);
 
   function getCurl() {
     if (curl.current === undefined) curl.current = canvasRef.current ? PageCurl.create(canvasRef.current) : null;
@@ -202,7 +210,7 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
     const rect = stage.getBoundingClientRect();
     renderer.draw({ origin: { x: rect.left, y: rect.top }, scale, n: p.n, a: axis(p), r: radius(p.d) });
     // the sheet fades as it flies clear, so it never pops out of sight
-    const full = fullPull(p);
+    const full = fullPull(p, size);
     canvas.style.opacity = String(1 - Math.min(1, Math.max(0, (p.d - full * 0.8) / (full * 0.2))));
   }
 
@@ -224,10 +232,10 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
     settled.current = next;
     if (getCurl() && !reducedMotion()) await textureReady();
     if (next) {
-      pull.current = { ...AUTO, d: 0 };
-      animate(fullPull(pull.current), { duration: TIME.open, ease: "power2.inOut", opened: true });
+      pull.current = { ...auto(size), d: 0 };
+      animate(fullPull(pull.current, size), { duration: TIME.open, ease: "power2.inOut", opened: true });
     } else {
-      if (pull.current.d === 0) pull.current = { ...AUTO, d: fullPull({ ...AUTO, d: 0 }) };
+      if (pull.current.d === 0) pull.current = { ...auto(size), d: fullPull({ ...auto(size), d: 0 }, size) };
       // eases out, so the paper is moving back the moment Message is chosen
       animate(0, { duration: TIME.close, ease: "power2.out", opened: false });
     }
@@ -241,7 +249,7 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
     const rect = stageRef.current!.getBoundingClientRect();
     return { x: (e.clientX - rect.left) / scale, y: (e.clientY - rect.top) / scale };
   }
-  const nearEdge = (p: Vec) => Math.min(p.x, p.y, CARD_W - p.x, CARD_H - p.y) < EDGE_BAND;
+  const nearEdge = (p: Vec) => Math.min(p.x, p.y, size.w - p.x, size.h - p.y) < EDGE_BAND;
 
   const handlers = {
     onPointerDown(e: PointerEvent<HTMLDivElement>) {
@@ -249,7 +257,7 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
       if (!enabled || phase !== "closed" || e.button !== 0 || !getCurl()) return;
       const p = toCard(e);
       if (!nearEdge(p)) return;
-      drag.current = { start: { x: e.clientX, y: e.clientY }, grab: grabAt(p), cur: { ...p }, live: false, ready: false };
+      drag.current = { start: { x: e.clientX, y: e.clientY }, grab: grabAt(p, size), cur: { ...p }, live: false, ready: false };
       try {
         e.currentTarget.setPointerCapture(e.pointerId); // keep the drag when the pointer leaves the card
       } catch {} // the pointer was already released
@@ -292,8 +300,8 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
       g.follow?.kill();
       pull.current = pullTo(g.grab, g.cur);
       suppressClick.current = true;
-      const opened = peeled(pull.current) > OPEN_AT;
-      if (opened) animate(fullPull(pull.current), { duration: TIME.releaseOpen, ease: "power2.out", opened: true });
+      const opened = peeled(pull.current, size) > OPEN_AT;
+      if (opened) animate(fullPull(pull.current, size), { duration: TIME.releaseOpen, ease: "power2.out", opened: true });
       else animate(0, { duration: TIME.springBack, ease: "power3.out", opened: false });
       if (opened !== open) onOpenChange?.(opened);
     },

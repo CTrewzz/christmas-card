@@ -3,14 +3,16 @@
 import { RiCloseLine } from "@remixicon/react";
 import Image from "next/image";
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
-import { CARD_H, CARD_W, type PlacedSticker } from "@/lib/card";
+import { fromLayout, toLayout, type Layout, type PlacedSticker } from "@/lib/card";
 import { STICKER_MAX, STICKER_MIN, STICKERS } from "@/lib/stickers";
 import { gsap, reducedMotion, useGSAP } from "./motion";
 import styles from "./StickerLayer.module.css";
 
 type Props = {
+  /** Saved in landscape units; shown and edited on the card's current layout. */
   stickers: PlacedSticker[];
   scale: number;
+  layout: Layout;
   /** Omit to show the stickers read-only (shared card). */
   onChange?: (stickers: PlacedSticker[]) => void;
   selected?: string | null;
@@ -24,9 +26,9 @@ const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
 const art = (name: string) => STICKERS.find((s) => s.name === name)!.src;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 /** Keeps at least half of a sticker on the card. */
-const place = (x: number, y: number, size: number) => ({ x: Math.round(clamp(x, -size / 2, CARD_W - size / 2)), y: Math.round(clamp(y, -size / 2, CARD_H - size / 2)), size });
+const place = (x: number, y: number, size: number, { w, h }: Layout) => ({ x: Math.round(clamp(x, -size / 2, w - size / 2)), y: Math.round(clamp(y, -size / 2, h - size / 2)), size });
 
-export function StickerLayer({ stickers, scale, onChange, selected, onSelect, dropped }: Props) {
+export function StickerLayer({ stickers, scale, layout, onChange, selected, onSelect, dropped }: Props) {
   const layerRef = useRef<HTMLDivElement>(null);
   // While dragging or resizing, the sticker follows this; it is saved on release.
   const [live, setLive] = useState<PlacedSticker | null>(null);
@@ -41,7 +43,8 @@ export function StickerLayer({ stickers, scale, onChange, selected, onSelect, dr
     { dependencies: [dropped], scope: layerRef },
   );
 
-  const save = (next: PlacedSticker) => onChange?.(stickers.map((s) => (s.id === next.id ? next : s)));
+  const shown = stickers.map((s) => toLayout(s, layout));
+  const save = (next: PlacedSticker) => onChange?.(stickers.map((s) => (s.id === next.id ? fromLayout(next, layout) : s)));
   const remove = (id: string) => {
     onChange?.(stickers.filter((s) => s.id !== id));
     onSelect?.(null);
@@ -64,7 +67,7 @@ export function StickerLayer({ stickers, scale, onChange, selected, onSelect, dr
       e.stopPropagation();
       const dx = (e.clientX - f.x) / scale;
       const dy = (e.clientY - f.y) / scale;
-      if (!sx) return setLive({ ...f.s, ...place(f.s.x + dx, f.s.y + dy, f.s.size) });
+      if (!sx) return setLive({ ...f.s, ...place(f.s.x + dx, f.s.y + dy, f.s.size, layout) });
       const size = Math.round(clamp(f.s.size + (sx * dx + sy * dy) / 2, STICKER_MIN, STICKER_MAX));
       setLive({ ...f.s, size, x: sx < 0 ? f.s.x + f.s.size - size : f.s.x, y: sy < 0 ? f.s.y + f.s.size - size : f.s.y });
     },
@@ -88,12 +91,12 @@ export function StickerLayer({ stickers, scale, onChange, selected, onSelect, dr
     const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
     if (!move) return;
     e.preventDefault();
-    save({ ...s, ...place(s.x + move[0], s.y + move[1], s.size) });
+    save({ ...s, ...place(s.x + move[0], s.y + move[1], s.size, layout) });
   }
 
   return (
     <div ref={layerRef} className={styles.layer} style={{ "--z": scale } as CSSProperties} data-editable={editable || undefined}>
-      {stickers.map((saved) => {
+      {shown.map((saved) => {
         const s = live?.id === saved.id ? live : saved;
         const isSelected = editable && selected === s.id;
         return (

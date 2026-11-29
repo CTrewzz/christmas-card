@@ -4,6 +4,19 @@ import { STICKER_MAX, STICKER_MIN, STICKERS } from "./stickers";
 export const CARD_W = 1177;
 export const CARD_H = 773;
 
+/** The card's shape on screen. Portrait is the same card a quarter turn round, which fills a phone far better. */
+export type Layout = { w: number; h: number };
+export const LANDSCAPE: Layout = { w: CARD_W, h: CARD_H };
+export const PORTRAIT: Layout = { w: CARD_H, h: CARD_W };
+
+/** Stickers are saved in landscape units. On another layout each keeps its centre at the same share of the card's width and height. */
+export function toLayout(s: PlacedSticker, l: Layout): PlacedSticker {
+  return { ...s, x: (s.x + s.size / 2) * (l.w / CARD_W) - s.size / 2, y: (s.y + s.size / 2) * (l.h / CARD_H) - s.size / 2 };
+}
+export function fromLayout(s: PlacedSticker, l: Layout): PlacedSticker {
+  return { ...s, x: Math.round((s.x + s.size / 2) * (CARD_W / l.w) - s.size / 2), y: Math.round((s.y + s.size / 2) * (CARD_H / l.h) - s.size / 2) };
+}
+
 export const LIMITS = { title: 60, wish: 300, name: 30, images: 6, imageBytes: 25 * 1024 * 1024, stickers: 60 } as const;
 
 /** x/y are the sticker's top-left corner in card units. side "back" puts it on the photos; otherwise it's on the message. */

@@ -2,7 +2,7 @@
 
 import { RiFunctionAddLine } from "@remixicon/react";
 import { useEffect, useRef, useState } from "react";
-import { CARD_H, CARD_W, EMPTY_CARD, missingFields, sideOf, type CardData, type FieldErrors } from "@/lib/card";
+import { EMPTY_CARD, fromLayout, missingFields, sideOf, type CardData, type FieldErrors } from "@/lib/card";
 import { rememberMine } from "@/lib/mine";
 import { STICKER_SIZE, STICKERS } from "@/lib/stickers";
 import { Card, useFitScale } from "./Card";
@@ -15,7 +15,7 @@ import { StickerWheel } from "./StickerWheel";
 
 /** The sender's screen: an empty card to fill in with the drawer, decorate with stickers and share as a link. */
 export function CardEditor() {
-  const scale = useFitScale();
+  const { scale, layout } = useFitScale();
   const stageRef = useRef<HTMLDivElement>(null);
   const [card, setCard] = useState<CardData>(EMPTY_CARD);
   const [revealed, setRevealed] = useState(false);
@@ -71,10 +71,12 @@ export function CardEditor() {
     const rect = stageRef.current!.getBoundingClientRect();
     if (at && (at.x < rect.left || at.x > rect.right || at.y < rect.top || at.y > rect.bottom)) return;
     const jitter = () => (at ? 0 : (Math.random() - 0.5) * 120);
-    const x = at ? (at.x - rect.left) / scale : CARD_W / 2 + jitter();
-    const y = at ? (at.y - rect.top) / scale : CARD_H / 2 + jitter();
+    const x = at ? (at.x - rect.left) / scale : layout.w / 2 + jitter();
+    const y = at ? (at.y - rect.top) / scale : layout.h / 2 + jitter();
     const id = `sticker-${Date.now().toString(36)}`;
-    setCard((c) => ({ ...c, stickers: [...c.stickers, { id, sticker: STICKERS[index].name, x: Math.round(x - STICKER_SIZE / 2), y: Math.round(y - STICKER_SIZE / 2), size: STICKER_SIZE, ...(revealed && { side: "back" as const }) }] }));
+    // placed in this layout's units, saved in landscape units like every sticker
+    const placed = fromLayout({ id, sticker: STICKERS[index].name, x: x - STICKER_SIZE / 2, y: y - STICKER_SIZE / 2, size: STICKER_SIZE }, layout);
+    setCard((c) => ({ ...c, stickers: [...c.stickers, { ...placed, ...(revealed && { side: "back" as const }) }] }));
     setDropped(id);
   }
 
@@ -113,6 +115,7 @@ export function CardEditor() {
         open={revealed}
         onOpenChange={setRevealed}
         scale={scale}
+        layout={layout}
         stageRef={stageRef}
         snapshotKey={selected}
         onPointerDownCapture={() => (hadSelection.current = selected !== null)}
@@ -121,6 +124,7 @@ export function CardEditor() {
           <StickerLayer
             stickers={card.stickers.filter((s) => sideOf(s) === side)}
             scale={scale}
+            layout={layout}
             // an edit on one side replaces that side's stickers and keeps the other side's
             onChange={(next) => setCard((c) => ({ ...c, stickers: [...c.stickers.filter((s) => sideOf(s) !== side), ...next] }))}
             selected={selected}

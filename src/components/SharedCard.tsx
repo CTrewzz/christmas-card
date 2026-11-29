@@ -13,7 +13,7 @@ const noSubscribe = () => () => {};
 /** What the recipient sees: only the card, which they peel open (the hint shows where) to reach the photos.
  * Once it's been opened, a single button invites them to make a card of their own (not on cards you sent yourself). */
 export function SharedCard({ id, card }: { id: string; card: CardData }) {
-  const scale = useFitScale();
+  const { scale, layout } = useFitScale();
   const hasPhotos = card.images.length > 0;
   const [revealed, setRevealed] = useState(false);
   // a card with no photos can't be opened, so its invitation shows from the start
@@ -33,8 +33,9 @@ export function SharedCard({ id, card }: { id: string; card: CardData }) {
         onOpenChange={onOpenChange}
         peelable={hasPhotos}
         scale={scale}
+        layout={layout}
         onClick={() => setRevealed(false)}
-        stickers={(side) => <StickerLayer stickers={card.stickers.filter((s) => sideOf(s) === side)} scale={scale} />}
+        stickers={(side) => <StickerLayer stickers={card.stickers.filter((s) => sideOf(s) === side)} scale={scale} layout={layout} />}
       />
       {invited && !mine && (
         <div className={`${styles.root} ${styles.invite}`}>

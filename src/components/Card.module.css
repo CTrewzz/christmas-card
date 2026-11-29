@@ -9,13 +9,11 @@
   position: relative;
 }
 
-/* laid out in Figma units (1177 × 773) and scaled to fit the window */
+/* laid out in Figma units (1177 × 773, or 773 × 1177 in portrait; set inline) and scaled to fit the window */
 .stage {
   position: absolute;
   left: 0;
   top: 0;
-  width: 1177px;
-  height: 773px;
   transform-origin: 0 0;
   user-select: none;
 }
@@ -25,8 +23,8 @@
   position: absolute;
   left: -6px;
   top: -2px;
-  width: 1189px;
-  height: 785px;
+  width: calc(100% + 12px);
+  height: calc(100% + 12px);
   max-width: none;
   pointer-events: none;
 }
@@ -56,8 +54,6 @@
   position: absolute;
   left: var(--pad);
   top: var(--pad);
-  width: 1177px;
-  height: 773px;
 }
 
 /* no fade: while peeling, the WebGL canvas draws the front in exactly the same place */
@@ -81,7 +77,9 @@
   position: absolute;
   left: 80px;
   top: 80px;
-  width: 880px; /* Figma's 856 fits "Thank you for an amazing year !" with no room for browser font metrics */
+  /* 880 in landscape: Figma's 856 fits "Thank you for an amazing year !" with no room for browser font metrics.
+     It stops short of the peel hint in the top-right corner. */
+  width: calc(100% - 297px);
   display: flex;
   flex-direction: column;
   gap: 44px;
@@ -110,7 +108,7 @@
   position: absolute;
   left: 80px;
   bottom: 80px;
-  max-width: 856px;
+  max-width: calc(100% - 321px);
   font: 400 50px/73px var(--font-hand), cursive;
 }
 
@@ -151,7 +149,7 @@
 /* "Peel to open" hint from the Figma Empty Card screen; it sits on the front, so it peels away too */
 .hintArrow {
   position: absolute;
-  left: 1026px;
+  right: 71px; /* Figma: x 1026 on the 1177 card */
   top: 58px;
   width: 80px;
   height: 80px;
@@ -161,7 +159,7 @@
 .hintText {
   position: absolute;
   /* Figma's box is 125px at x 978; widened around the same centre, as browser metrics run a little wider */
-  left: 958px;
+  right: 54px;
   top: 138px;
   width: 165px;
   margin: 0;

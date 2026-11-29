@@ -35,7 +35,7 @@ export const STICKERS = [
 /** The wheel shows one page at a time; its centre button moves to the next page. */
 export const STICKER_PAGES = [0, 8, 15, 22].map((start, i, all) => STICKERS.slice(start, all[i + 1]).map((_, j) => start + j));
 
-/** Placed sticker size, in card units (the card is 1177 × 773). */
+/** Placed sticker size, in card units (the card is 1177 × 773, or 773 × 1177 in portrait). */
 export const STICKER_SIZE = 96;
 export const STICKER_MIN = 48;
 export const STICKER_MAX = 192;
