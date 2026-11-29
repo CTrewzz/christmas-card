@@ -1,0 +1,40 @@
+/* Figma "My Cards Drawer": 400px, 8px from the window edges, 16px corners, over a blurred gray overlay */
+.drawer {
+  position: fixed;
+  inset: 8px 8px 8px auto;
+  width: min(400px, calc(100vw - 16px));
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-16);
+  box-shadow: var(--custom-shadow-large);
+  overflow: hidden;
+  transition: translate var(--duration-normal) var(--ease-out), opacity var(--duration-normal) var(--ease-out);
+}
+
+@starting-style {
+  .drawer[open] {
+    translate: 24px 0;
+    opacity: 0;
+  }
+}
+
+.drawer::backdrop {
+  /* no blur: the card behind must stay readable, since edits show on it as you type */
+  background: var(--overlay-gray);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-16);
+  margin: 0;
+}

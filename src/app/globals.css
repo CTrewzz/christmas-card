@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+html,
+body {
+  height: 100%;
+}
+
+/* Figma page fill behind the card */
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #f7f7f7;
+}
+
+/* Align UI's modal and drawer set display, which would show a closed <dialog> */
+dialog:not([open]) {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}

@@ -1,0 +1,143 @@
+/* Figma "Controls": fixed, centred, 36px from the bottom (inside the card's lower edge) */
+.root {
+  position: fixed;
+  z-index: 25;
+  left: 50%;
+  bottom: 36px;
+  translate: -50% 0;
+}
+
+@media (max-height: 640px) {
+  .root {
+    bottom: 12px;
+  }
+}
+
+/* Segmented Control [1.1]: fixed, centred, 36px from the top */
+.sides {
+  position: fixed;
+  z-index: 25;
+  top: 36px;
+  left: 50%;
+  width: 240px;
+  translate: -50% 0;
+  /* one step darker than Align UI's bg-weak-50, which disappears against the white card */
+  background: var(--bg-soft-200);
+}
+
+@media (max-height: 640px) {
+  .sides {
+    top: 12px;
+  }
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-8);
+  padding: var(--spacing-8);
+  border-radius: var(--radius-10);
+  background: var(--bg-white-0);
+  box-shadow: inset 0 0 0 1px var(--stroke-soft-200), var(--regular-shadow-medium);
+}
+
+/* sticker button stays pressed while the wheel is open */
+.controls [aria-expanded="true"] {
+  --_bg: var(--bg-weak-50);
+  --_fg: var(--text-strong-950);
+}
+
+.slot,
+.centre {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.slot:focus-visible,
+.centre:focus-visible {
+  box-shadow: var(--focus-important);
+}
+
+/* sticker wheel: opens above the toolbar, centred on it */
+.wheel {
+  position: absolute;
+  bottom: calc(100% + var(--spacing-12));
+  left: 50%;
+  translate: -50% 0;
+  width: 300px;
+  height: 300px;
+  transform-origin: 50% 100%; /* grows out of the toolbar */
+  border-radius: var(--radius-full);
+  background: var(--bg-white-0);
+  box-shadow: inset 0 0 0 1px var(--stroke-soft-200), var(--regular-shadow-medium);
+}
+
+.wheelBg {
+  position: absolute;
+  inset: 0;
+}
+
+.wheelBg path {
+  fill: var(--bg-weak-50);
+  stroke: var(--bg-white-0);
+  stroke-width: 6;
+}
+
+.slot {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  translate: -50% -50%;
+  border-radius: var(--radius-full);
+  touch-action: none;
+  transition: scale var(--duration-fast) var(--ease-out);
+}
+
+.slot:hover {
+  scale: 1.12;
+}
+
+.slot img,
+.centre img {
+  pointer-events: none;
+  user-select: none;
+}
+
+.centre {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  border-radius: var(--radius-full);
+  background: var(--bg-weak-50);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.centre:hover {
+  background: var(--bg-soft-200);
+}
+
+/* a little cluster previewing the next page of stickers */
+.peek {
+  position: absolute;
+}
+
+.peek[data-i="0"] { left: 18px; top: 18px; }
+.peek[data-i="1"] { left: 48px; top: 16px; }
+.peek[data-i="2"] { left: 16px; top: 48px; }
+.peek[data-i="3"] { left: 46px; top: 50px; }
+
+/* sticker following the pointer while dragged out of the wheel */
+.ghost {
+  position: fixed;
+  z-index: 60;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  opacity: 0.9;
+}

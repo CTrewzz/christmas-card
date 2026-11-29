@@ -1,0 +1,101 @@
+"use client";
+
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { CARD_H, CARD_W, type CardData, type CardSide } from "@/lib/card";
+import styles from "./Card.module.css";
+import { PEEL_PAD, usePeel } from "./peel/usePeel";
+
+/** Photo slots on the back of the card (Figma "Content Revealed"), as top-left corners in card units. */
+const SLOTS = Array.from({ length: 6 }, (_, i) => ({ left: 135 + 337 * (i % 3), top: 123 + 294 * Math.floor(i / 3) }));
+
+/** Scale that fits the card in the window with the Figma frame's margins (1440 × 800 around a 1177 × 773 card). 0 until measured. */
+export function useFitScale() {
+  const [scale, setScale] = useState(0);
+  useEffect(() => {
+    const fit = () => setScale(Math.min((innerWidth - 32) / CARD_W, (innerHeight - 26) / CARD_H, 1.25));
+    fit();
+    addEventListener("resize", fit);
+    return () => removeEventListener("resize", fit);
+  }, []);
+  return scale;
+}
+
+type Props = {
+  card: CardData;
+  /** Peeled open to the photos. */
+  open: boolean;
+  /** Called when a drag peels the card open or lets it spring shut. */
+  onOpenChange?: (open: boolean) => void;
+  /** False stops the card from being peeled by dragging (a shared card with no photos). */
+  peelable?: boolean;
+  scale: number;
+  stageRef?: RefObject<HTMLDivElement | null>;
+  onPointerDownCapture?: () => void;
+  /** A click on the card that wasn't the end of a peel drag. */
+  onClick?: () => void;
+  /** Anything else drawn on the front that should be in the peel, such as the selected sticker. */
+  snapshotKey?: unknown;
+  /** Sticker layer for each side: the front's peels away with the message, the back's stays on the photos. */
+  stickers?: (side: CardSide) => ReactNode;
+};
+
+/** The scalloped card: message on the front, which peels away (WebGL page curl) to show up to six photos. */
+export function Card({ card, open, onOpenChange, peelable = true, scale, stageRef: outerStageRef, onPointerDownCapture, onClick, snapshotKey, stickers }: Props) {
+  const ownStageRef = useRef<HTMLDivElement>(null);
+  const stageRef = outerStageRef ?? ownStageRef;
+  const frontRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  // The snapshot key changes only when the front's content does (an inline array would change every render).
+  const [contentKey, setContentKey] = useState<unknown[]>([card, snapshotKey]);
+  if (contentKey[0] !== card || contentKey[1] !== snapshotKey) setContentKey([card, snapshotKey]);
+  const peel = usePeel({ open, onOpenChange, enabled: peelable, scale, stageRef, frontRef, canvasRef, contentKey });
+
+  return (
+    <main className={styles.viewport}>
+      <div className={styles.frame} style={{ width: CARD_W * scale, height: CARD_H * scale, visibility: scale ? undefined : "hidden" }}>
+        <div
+          ref={stageRef}
+          className={styles.stage}
+          style={{ scale }}
+          onPointerDownCapture={onPointerDownCapture}
+          onClick={() => !peel.consumeClick() && onClick?.()}
+          {...peel.handlers}
+        >
+          <div className={styles.back} data-hidden={peel.phase === "closed" || undefined} aria-hidden={!open}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- static SVG with Figma's shadows, drawn at its own size */}
+            <img src="/card/card.svg" alt="" className={styles.bg} draggable={false} />
+            <ul className={styles.slots} aria-label="Photos">
+            {SLOTS.map((pos, i) => {
+              const src = card.images[i];
+              return (
+                <li key={i} className={styles.slot} style={pos} data-filled={src ? "" : undefined}>
+                  {src && (
+                    // eslint-disable-next-line @next/next/no-img-element -- data URL photo
+                    <img src={src} alt={`Photo ${i + 1} of ${card.images.length}`} className={styles.photo} draggable={false} />
+                  )}
+                </li>
+              );
+            })}
+            </ul>
+            {stickers?.("back")}
+          </div>
+
+          {/* the front, with padding so its snapshot includes the scalloped shadow and stickers over the edge */}
+          <div ref={frontRef} className={styles.front} style={{ "--pad": `${PEEL_PAD}px` } as CSSProperties} data-hidden={peel.phase !== "closed" || undefined} aria-hidden={open}>
+            <div className={styles.sheet}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- static SVG with Figma's shadows, drawn at its own size */}
+              <img src="/card/card.svg" alt="" className={styles.bg} draggable={false} />
+              <div className={styles.message}>
+                <h1 className={styles.title}>{card.title || "Title"}</h1>
+                <p className={styles.wish}>{card.wish || "Your Wish"}</p>
+              </div>
+              <p className={styles.signature}>Love, {card.name || "Name"}</p>
+              {stickers?.("front")}
+            </div>
+          </div>
+        </div>
+      </div>
+      <canvas ref={canvasRef} className={styles.curl} data-hidden={peel.phase !== "peeling" || undefined} aria-hidden />
+    </main>
+  );
+}

@@ -1,0 +1,149 @@
+.viewport {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.frame {
+  position: relative;
+}
+
+/* laid out in Figma units (1177 × 773) and scaled to fit the window */
+.stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1177px;
+  height: 773px;
+  transform-origin: 0 0;
+  user-select: none;
+}
+
+/* the SVG carries Figma's shadows, which reach 6px left and 2px up past the card */
+.bg {
+  position: absolute;
+  left: -6px;
+  top: -2px;
+  width: 1189px;
+  height: 785px;
+  max-width: none;
+  pointer-events: none;
+}
+
+/* photos underneath; the front sits on top until it is peeled away */
+.back {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* the front, padded so the peel snapshot includes the card's shadow and stickers hanging over the edge */
+.slots {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.front {
+  position: absolute;
+  inset: calc(var(--pad) * -1);
+}
+
+.sheet {
+  position: absolute;
+  left: var(--pad);
+  top: var(--pad);
+  width: 1177px;
+  height: 773px;
+}
+
+/* no fade: while peeling, the WebGL canvas draws the front in exactly the same place */
+.back[data-hidden],
+.front[data-hidden],
+.curl[data-hidden] {
+  visibility: hidden;
+}
+
+/* covers the window, so the flap can swing past the card's edges */
+.curl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Figma "Wish": title and wish stacked 44px apart, 80px in from the card's top-left */
+.message {
+  position: absolute;
+  left: 80px;
+  top: 80px;
+  width: 880px; /* Figma's 856 fits "Thank you for an amazing year !" with no room for browser font metrics */
+  display: flex;
+  flex-direction: column;
+  gap: 44px;
+}
+
+.title,
+.wish,
+.signature {
+  margin: 0;
+  color: #000;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font: 400 64px/90px var(--font-hand), cursive;
+}
+
+.wish {
+  font: 400 24px/32px var(--font-inter), sans-serif;
+  letter-spacing: -0.015em;
+  white-space: pre-line;
+}
+
+/* 80px in from the bottom-left, like the message */
+.signature {
+  position: absolute;
+  left: 80px;
+  bottom: 80px;
+  max-width: 856px;
+  font: 400 50px/73px var(--font-hand), cursive;
+}
+
+/* scalloped photo frames; the SVGs carry Figma's shadows past the 232px shape */
+.slot {
+  position: absolute;
+  width: 232px;
+  height: 232px;
+}
+
+.slot::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: -2px;
+  width: 244px;
+  height: 244px;
+  background: url("/card/frame-empty.svg") no-repeat;
+}
+
+.slot[data-filled]::before {
+  left: -2.5px;
+  top: -1px;
+  width: 237px;
+  height: 249px;
+  background-image: url("/card/frame-filled.svg");
+}
+
+.photo {
+  position: absolute;
+  left: 28px;
+  top: 28px;
+  width: 176px;
+  height: 176px;
+  object-fit: cover;
+}

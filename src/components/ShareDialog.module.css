@@ -1,0 +1,8 @@
+/* The field keeps its ring and fill in --_ring/--_fx/--_bg, and the button draws from the same names.
+   A ghost button never sets them itself, so it inherited the field's focus ring and hover fill.
+   Start it clean; its own :hover and :focus-visible rules (more specific) still apply. */
+.copy {
+  --_ring: 0 0 #0000;
+  --_fx: 0 0 #0000;
+  --_bg: transparent;
+}
