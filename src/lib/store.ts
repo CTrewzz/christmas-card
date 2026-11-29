@@ -12,6 +12,9 @@ const ID = /^[A-Za-z0-9_-]{12}$/;
 const blobConfigured = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 const LOCAL_DIR = path.join(process.cwd(), ".cards");
 
+/** Whether cards can be saved here: a Blob store, or the local folder outside Vercel (whose disk is read-only). */
+export const canStore = () => blobConfigured() || !process.env.VERCEL;
+
 /** Stores a validated card and returns its share id. */
 export async function saveCard(card: CardData): Promise<string> {
   const id = randomBytes(9).toString("base64url");
