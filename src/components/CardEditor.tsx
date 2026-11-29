@@ -178,6 +178,10 @@ export function CardEditor() {
           setCard(beforeEdit.current);
           setDrawerOpen(false);
         }}
+        onDismiss={() => {
+          setErrors({});
+          setDrawerOpen(false);
+        }}
       />
       <ShareDialog state={share} onClose={() => setShare({ status: "closed" })} onRetry={shareCard} />
     </>

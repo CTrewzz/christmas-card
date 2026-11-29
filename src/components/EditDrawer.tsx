@@ -15,11 +15,13 @@ type Props = {
   /** Images arrive one by one, so they are added with a functional update. */
   onImages: (update: (images: string[]) => string[]) => void;
   onSave: () => void;
-  /** Close without keeping the changes made since the drawer opened. */
+  /** Close without keeping the changes made since the drawer opened (the ✕ button). */
   onCancel: () => void;
+  /** Click outside or Escape: close and keep everything, even with required fields still empty. */
+  onDismiss: () => void;
 };
 
-export function EditDrawer({ open, card, errors, onChange, onImages, onSave, onCancel }: Props) {
+export function EditDrawer({ open, card, errors, onChange, onImages, onSave, onCancel, onDismiss }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   // counts openings, so the image field can clear the last visit's failed uploads
   const [session, setSession] = useState(0);
@@ -42,8 +44,8 @@ export function EditDrawer({ open, card, errors, onChange, onImages, onSave, onC
       ref={dialogRef}
       className={`aui-drawer ${styles.drawer}`}
       aria-labelledby="edit-card-title"
-      onCancel={(e) => (e.preventDefault(), onCancel())}
-      onClick={(e) => e.target === e.currentTarget && onCancel()}
+      onCancel={(e) => (e.preventDefault(), onDismiss())}
+      onClick={(e) => e.target === e.currentTarget && onDismiss()}
     >
       <div className={styles.panel}>
         <header className="aui-drawer__header" data-size="sm">
