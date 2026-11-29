@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Indie_Flower, Inter } from "next/font/google";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import "@/styles/align-ui/tokens.css";
 import "@/styles/align-ui/bundle.css";
 import "./globals.css";
@@ -16,7 +17,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${indieFlower.variable} antialiased`}>
-      <body className="aui">{children}</body>
+      <body className="aui">
+        {children}
+        <SpeedInsights />
+      </body>
     </html>
   );
 }
