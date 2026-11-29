@@ -145,6 +145,8 @@ export class PageCurl {
   private loc: Record<string, WebGLUniformLocation | null> = {};
   private sheet = { w: 1, h: 1, pad: 0 };
   private textures: [WebGLTexture, WebGLTexture];
+  /** Size the back (white paper + outline) was painted for; it only depends on the card's outline, not its content. */
+  private backSize = "";
 
   private constructor(private canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
     this.gl = gl;
@@ -201,13 +203,21 @@ export class PageCurl {
   /** Uploads a snapshot of the front. w/h/pad are in card units: the snapshot is the card plus pad on every side. */
   setTexture(source: HTMLCanvasElement, w: number, h: number, pad: number) {
     const { gl } = this;
-    const images = [source, paintBack(source, source.width / w)];
+    const size = `${source.width}x${source.height}`;
+    // painting the back is the costly part (a full-size pixel pass and dozens of canvas copies): do it once per size
+    const images = size === this.backSize ? [source] : [source, paintBack(source, source.width / w)];
+    this.backSize = size;
     images.forEach((image, unit) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, this.textures[unit]);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
     });
     this.sheet = { w, h, pad };
+  }
+
+  /** Chrome can drop a WebGL context under GPU memory pressure; nothing draws until it's restored and rebuilt. */
+  get lost() {
+    return this.gl.isContextLost();
   }
 
   draw({ origin, scale, n, a, r }: CurlParams) {

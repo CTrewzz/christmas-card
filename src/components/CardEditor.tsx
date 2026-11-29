@@ -3,6 +3,7 @@
 import { RiFunctionAddLine } from "@remixicon/react";
 import { useEffect, useRef, useState } from "react";
 import { CARD_H, CARD_W, EMPTY_CARD, missingFields, sideOf, type CardData, type FieldErrors } from "@/lib/card";
+import { rememberMine } from "@/lib/mine";
 import { STICKER_SIZE, STICKERS } from "@/lib/stickers";
 import { Card, useFitScale } from "./Card";
 import styles from "./Controls.module.css";
@@ -95,6 +96,7 @@ export function CardEditor() {
       const data: { id?: string; error?: string } = await res.json().catch(() => ({}));
       if (!res.ok || !data.id) throw new Error(data.error ?? "Your card couldn't be saved. Try again.");
       const url = `${location.origin}/c/${data.id}`;
+      rememberMine(data.id);
       lastShared.current = { json, url };
       setShare({ status: "done", url });
     } catch (e) {

@@ -4,7 +4,7 @@ import { STICKER_MAX, STICKER_MIN, STICKERS } from "./stickers";
 export const CARD_W = 1177;
 export const CARD_H = 773;
 
-export const LIMITS = { title: 60, wish: 300, name: 30, images: 6, imageBytes: 2 * 1024 * 1024, stickers: 60 } as const;
+export const LIMITS = { title: 60, wish: 300, name: 30, images: 6, imageBytes: 25 * 1024 * 1024, stickers: 60 } as const;
 
 /** x/y are the sticker's top-left corner in card units. side "back" puts it on the photos; otherwise it's on the message. */
 export type PlacedSticker = { id: string; sticker: string; x: number; y: number; size: number; side?: "back" };

@@ -114,7 +114,7 @@ export function StickerLayer({ stickers, scale, onChange, selected, onSelect, dr
               ...dragHandlers(saved),
             })}
           >
-            <Image src={art(s.sticker)} alt={editable ? "" : `${s.sticker} sticker`} width={240} height={240} draggable={false} />
+            <Image src={art(s.sticker)} alt={editable ? "" : `${s.sticker} sticker`} width={240} height={240} loading="eager" draggable={false} />
             {isSelected && (
               <>
                 {CORNERS.map(([sx, sy]) => (

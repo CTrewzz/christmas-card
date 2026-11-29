@@ -1,6 +1,6 @@
 "use client";
 
-import { domToCanvas } from "modern-screenshot";
+import { createContext, destroyContext, domToCanvas, type Context } from "modern-screenshot";
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { CARD_H, CARD_W } from "@/lib/card";
 import { gsap, reducedMotion } from "../motion";
@@ -17,6 +17,9 @@ const EDGE_BAND = 64;
 const OPEN_AT = 0.4;
 /** Largest roll radius (card units): a soft, wide curl like the reference. */
 const R_MAX = 42;
+/** Longest side of the front snapshot, in pixels. A full Retina-size copy (3000+ px) costs over 100 MB of GPU memory
+ * once uploaded; the flap is only on screen for a second, so a slightly softer copy is not noticeable. */
+const TEXTURE_MAX = 2048;
 /** Timings in seconds: the flap trails the pointer a little, and lets go slowly. */
 const TIME = { follow: 0.28, springBack: 0.8, releaseOpen: 0.9, open: 1.3, close: 1.0 };
 const CORNERS = [[0, 0], [CARD_W, 0], [0, CARD_H], [CARD_W, CARD_H]] as const;
@@ -92,27 +95,70 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
 
   // --- snapshot of the front, retaken (when idle) after its content changes
   const snap = useRef<{ content: unknown; scale: number; ready: Promise<boolean> } | null>(null);
+  const hasTexture = useRef(false); // some snapshot, possibly an older one, is already on the GPU
+  // One capture context per card scale: it keeps fetched fonts and sticker images between snapshots
+  // instead of downloading and embedding them again every time.
+  const capture = useRef<{ scale: number; context: Promise<Context<HTMLDivElement>> } | null>(null);
+  function captureContext(front: HTMLDivElement) {
+    // pixels per card unit in the snapshot: the screen's, capped by TEXTURE_MAX
+    const px = Math.min(scale * (devicePixelRatio || 1), TEXTURE_MAX / (CARD_W + 2 * PEEL_PAD));
+    if (capture.current?.scale !== px) {
+      void capture.current?.context.then(destroyContext);
+      capture.current = {
+        scale: px,
+        context: createContext(front, {
+          // layout size, not getBoundingClientRect(), which includes the card's fit-to-window scale
+          width: CARD_W + 2 * PEEL_PAD,
+          height: CARD_H + 2 * PEEL_PAD,
+          scale: px,
+          backgroundColor: null,
+          style: { visibility: "visible" },
+          filter: (node) => !(node instanceof Element && node.hasAttribute("data-peel-ignore")),
+          timeout: 4000, // an image that never loads must not hold the peel for the default 30s
+          autoDestruct: false,
+        }),
+      };
+    }
+    return capture.current.context;
+  }
+  useEffect(() => () => void capture.current?.context.then(destroyContext), []);
+  // captures share that context, so they run one after another
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   function snapshot(): Promise<boolean> {
     const cached = snap.current;
     if (cached && cached.content === contentKey && cached.scale === scale) return cached.ready;
-    const ready = (async () => {
+    const entry = { content: contentKey, scale, ready: Promise.resolve(false) };
+    entry.ready = (async () => {
       const front = frontRef.current;
       const renderer = getCurl();
       if (!front || !renderer || !scale) return false;
-      const canvas = await domToCanvas(front, {
-        // layout size, not getBoundingClientRect(), which includes the card's fit-to-window scale
-        width: CARD_W + 2 * PEEL_PAD,
-        height: CARD_H + 2 * PEEL_PAD,
-        scale: scale * (devicePixelRatio || 1),
-        backgroundColor: null,
-        style: { visibility: "visible" },
-        filter: (node) => !(node instanceof Element && node.hasAttribute("data-peel-ignore")),
-      });
+      const run = queue.current.then(async () => domToCanvas(await captureContext(front)));
+      queue.current = run.catch(() => {});
+      const canvas = await run;
+      // a capture that came back empty (the card's middle should be solid paper) must not replace a good one
+      const k = canvas.width / (CARD_W + 2 * PEEL_PAD);
+      let middle = 255;
+      try {
+        middle = canvas.getContext("2d")?.getImageData(Math.round((PEEL_PAD + CARD_W / 2) * k), Math.round((PEEL_PAD + CARD_H / 2) * k), 1, 1).data[3] ?? 0;
+      } catch {} // a browser that won't let us read the capture back: skip the check rather than every snapshot
+      if (middle < 200) {
+        console.warn("Card snapshot came back blank; keeping the previous one");
+        if (snap.current === entry) snap.current = null; // try again next time
+        return hasTexture.current;
+      }
+      if (snap.current !== entry) return hasTexture.current; // a newer snapshot was started; don't overwrite it
       renderer.setTexture(canvas, CARD_W + 2 * PEEL_PAD, CARD_H + 2 * PEEL_PAD, PEEL_PAD);
+      hasTexture.current = true;
       return true;
     })().catch((error) => (console.error("Card snapshot failed", error), false));
-    snap.current = { content: contentKey, scale, ready };
-    return ready;
+    snap.current = entry;
+    return entry.ready;
+  }
+  /** Resolves once a fresh snapshot is in, or after ~150ms if an older one can stand in: the peel never waits on a slow capture.
+   * The fresh one replaces it on the GPU when it lands, and the running animation draws it on its next frame. */
+  function textureReady(): Promise<boolean> {
+    const fresh = snapshot().then((ok) => ok || hasTexture.current);
+    return hasTexture.current ? Promise.race([fresh, new Promise<boolean>((r) => setTimeout(() => r(true), 150))]) : fresh;
   }
   const prewarm = useEffectEvent(() => snapshot());
   useEffect(() => {
@@ -123,8 +169,31 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
 
   function getCurl() {
     if (curl.current === undefined) curl.current = canvasRef.current ? PageCurl.create(canvasRef.current) : null;
-    return curl.current;
+    return curl.current && !curl.current.lost ? curl.current : null;
   }
+
+  // If Chrome drops the WebGL context, rebuild the renderer and retake the snapshot once it's restored.
+  // Meanwhile getCurl() is null, so the card switches straight away instead of animating an invisible curl.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onLost = (e: Event) => {
+      e.preventDefault(); // allows the browser to restore it
+      tween.current?.progress(1);
+    };
+    const onRestored = () => {
+      curl.current = undefined;
+      snap.current = null;
+      hasTexture.current = false;
+      void prewarm();
+    };
+    canvas.addEventListener("webglcontextlost", onLost);
+    canvas.addEventListener("webglcontextrestored", onRestored);
+    return () => {
+      canvas.removeEventListener("webglcontextlost", onLost);
+      canvas.removeEventListener("webglcontextrestored", onRestored);
+    };
+  }, [canvasRef]);
 
   function draw() {
     const stage = stageRef.current, canvas = canvasRef.current, renderer = getCurl();
@@ -153,7 +222,7 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
   const follow = useEffectEvent(async (next: boolean) => {
     if (next === settled.current) return;
     settled.current = next;
-    if (getCurl() && !reducedMotion()) await snapshot();
+    if (getCurl() && !reducedMotion()) await textureReady();
     if (next) {
       pull.current = { ...AUTO, d: 0 };
       animate(fullPull(pull.current), { duration: TIME.open, ease: "power2.inOut", opened: true });
@@ -208,7 +277,7 @@ export function usePeel({ open, onOpenChange, enabled, scale, stageRef, frontRef
       // the flap eases after the pointer rather than snapping to it
       g.follow = gsap.to(g.cur, { x: p.x, y: p.y, duration: reducedMotion() ? 0 : TIME.follow, ease: "power3.out", overwrite: true, onUpdate: step });
       if (!g.ready)
-        void snapshot().then((ok) => {
+        void textureReady().then((ok) => {
           if (!ok || drag.current !== g) return;
           g.ready = true;
           setPhase("peeling");

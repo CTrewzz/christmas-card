@@ -9,6 +9,8 @@ const TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX_SIDE = 960;
 /** Local files load in milliseconds; keep the progress card up long enough to be seen. */
 const MIN_PROGRESS_MS = 700;
+/** Phone photos are often 5–15 MB; they're shrunk to 960px in the browser, so only the original's size is limited. */
+const MAX_MB = LIMITS.imageBytes / 1024 / 1024;
 
 type Upload = { id: string; file: File; loaded: number; status: "progress" | "error"; reason?: string };
 
@@ -92,7 +94,7 @@ export function ImageUploads({ images, onImages, session }: Props) {
     for (const file of list) {
       const u: Upload = { id: crypto.randomUUID(), file, loaded: 0, status: "progress" };
       if (!TYPES.includes(file.type)) added.push({ ...u, status: "error", reason: "Only JPEG, PNG and WebP images." });
-      else if (file.size > LIMITS.imageBytes) added.push({ ...u, status: "error", reason: "Larger than 2 MB." });
+      else if (file.size > LIMITS.imageBytes) added.push({ ...u, status: "error", reason: `Larger than ${MAX_MB} MB.` });
       else if (room > 0) {
         added.push(u);
         room--;
@@ -136,7 +138,7 @@ export function ImageUploads({ images, onImages, session }: Props) {
           <RiUploadCloud2Line className="aui-icon" />
           <span className="aui-dropzone__text">
             <span className="label-sm">Choose a file or drag &amp; drop it here.</span>
-            <span className="aui-dropzone__hint paragraph-xs">JPEG, PNG, WebP formats, up to 2 MB.</span>
+            <span className="aui-dropzone__hint paragraph-xs">JPEG, PNG, WebP formats, up to {MAX_MB} MB.</span>
           </span>
           <span className="aui-btn" data-type="neutral" data-variant="stroke" data-size="xs" aria-hidden>
             <span className="aui-btn__text label-sm">Browse File</span>

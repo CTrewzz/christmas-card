@@ -147,3 +147,27 @@
   height: 176px;
   object-fit: cover;
 }
+
+/* "Peel to open" hint from the Figma Empty Card screen; it sits on the front, so it peels away too */
+.hintArrow {
+  position: absolute;
+  left: 1026px;
+  top: 58px;
+  width: 80px;
+  height: 80px;
+  pointer-events: none;
+}
+
+.hintText {
+  position: absolute;
+  /* Figma's box is 125px at x 978; widened around the same centre, as browser metrics run a little wider */
+  left: 958px;
+  top: 138px;
+  width: 165px;
+  margin: 0;
+  white-space: nowrap;
+  color: #000;
+  font: 400 40px/31px var(--font-hand), cursive;
+  text-align: center;
+  pointer-events: none;
+}

@@ -90,6 +90,18 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, stageRe
                 <p className={styles.wish}>{card.wish || "Your Wish"}</p>
               </div>
               <p className={styles.signature}>Love, {card.name || "Name"}</p>
+              {/* Figma Empty Card: a hand-drawn arrow at the top-right corner, where the paper peels from */}
+              {peelable && (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- small static SVG */}
+                  <img src="/card/peel-arrow.svg" alt="" className={styles.hintArrow} draggable={false} />
+                  <p className={styles.hintText}>
+                    Peel
+                    <br />
+                    to open
+                  </p>
+                </>
+              )}
               {stickers?.("front")}
             </div>
           </div>

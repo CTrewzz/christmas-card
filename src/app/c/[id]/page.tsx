@@ -12,7 +12,8 @@ export async function generateMetadata({ params }: PageProps<"/c/[id]">): Promis
 }
 
 export default async function SharedCardPage({ params }: PageProps<"/c/[id]">) {
-  const card = await loadCard((await params).id);
+  const { id } = await params;
+  const card = await loadCard(id);
   if (!card) notFound();
-  return <SharedCard card={card} />;
+  return <SharedCard id={id} card={card} />;
 }

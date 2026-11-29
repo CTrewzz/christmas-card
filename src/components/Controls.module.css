@@ -13,6 +13,18 @@
   }
 }
 
+/* shared card: the "Create Your Card" bar rises in once the card has been opened */
+.invite {
+  transition: opacity var(--duration-slow) var(--ease-out), translate var(--duration-slow) var(--ease-out);
+}
+
+@starting-style {
+  .invite {
+    opacity: 0;
+    translate: -50% 12px;
+  }
+}
+
 /* Segmented Control [1.1]: fixed, centred, 36px from the top */
 .sides {
   position: fixed;
@@ -140,4 +152,33 @@
   top: 0;
   pointer-events: none;
   opacity: 0.9;
+}
+
+/* phones: Align UI's small (36px) buttons and a compact segmented control */
+@media (max-width: 640px) {
+  .controls {
+    gap: var(--spacing-6);
+    padding: var(--spacing-6);
+  }
+
+  .controls :global(.aui-btn[data-size="md"]) {
+    height: 36px;
+    padding: var(--spacing-8);
+    border-radius: var(--radius-8);
+  }
+
+  .controls :global(.aui-btn[data-size="md"][data-icon-only]) {
+    width: 36px;
+  }
+
+  .sides {
+    width: 200px;
+    border-radius: var(--radius-8);
+  }
+
+  .sides :global(.aui-seg__item) {
+    height: 24px;
+    font-size: 12px;
+    line-height: 16px;
+  }
 }
