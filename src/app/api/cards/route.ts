@@ -12,7 +12,10 @@ export async function POST(request: Request) {
     return Response.json({ error: "Sharing isn't set up on this site yet." }, { status: 503 });
   }
   try {
-    return Response.json({ id: await saveCard(card) });
+    const id = await saveCard(card);
+    // Vercel's per-deployment URLs sit behind a Vercel login; links must use the public production domain
+    const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    return Response.json({ id, url: host ? `https://${host}/c/${id}` : undefined });
   } catch (error) {
     console.error("Saving card failed", error);
     return Response.json({ error: "Your card couldn't be saved. Try again." }, { status: 500 });

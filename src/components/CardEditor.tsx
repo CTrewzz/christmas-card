@@ -93,9 +93,9 @@ export function CardEditor() {
     setSharing(true);
     try {
       const res = await fetch("/api/cards", { method: "POST", headers: { "Content-Type": "application/json" }, body: json });
-      const data: { id?: string; error?: string } = await res.json().catch(() => ({}));
+      const data: { id?: string; url?: string; error?: string } = await res.json().catch(() => ({}));
       if (!res.ok || !data.id) throw new Error(data.error ?? "Your card couldn't be saved. Try again.");
-      const url = `${location.origin}/c/${data.id}`;
+      const url = data.url ?? `${location.origin}/c/${data.id}`;
       rememberMine(data.id);
       lastShared.current = { json, url };
       setShare({ status: "done", url });
