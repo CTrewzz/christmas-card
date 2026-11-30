@@ -29,6 +29,13 @@
   pointer-events: none;
 }
 
+/* the cover's message panel in the stripes' green, holding the photos: 36px in from every edge, like the red one */
+.panel {
+  position: absolute;
+  inset: 36px;
+  background: #0c2c28;
+}
+
 /* photos underneath; the front sits on top until it is peeled away */
 .back {
   position: absolute;
@@ -89,7 +96,7 @@
 .wish,
 .signature {
   margin: 0;
-  color: #000;
+  color: #fff;
   overflow-wrap: anywhere;
 }
 
@@ -112,11 +119,14 @@
   font: 400 50px/73px var(--font-hand), cursive;
 }
 
-/* scalloped photo frames; the SVGs carry Figma's shadows past the 232px shape */
+/* scalloped photo frames; the SVGs carry Figma's shadows past the 232px shape.
+   Drawn at Figma's 232px and scaled up to 280px, since the panel has room for them */
 .slot {
   position: absolute;
   width: 232px;
   height: 232px;
+  scale: calc(280 / 232);
+  transform-origin: 0 0;
 }
 
 .slot::before {
@@ -137,36 +147,54 @@
   background-image: url("/card/frame-filled.svg");
 }
 
+/* the photo fills the whole frame, cut to its scalloped shape */
 .photo {
   position: absolute;
-  left: 28px;
-  top: 28px;
-  width: 176px;
-  height: 176px;
-  object-fit: cover;
+  inset: 0;
+  mask: url("/card/frame-mask.svg") center / 100% 100% no-repeat;
 }
 
-/* "Peel to open" hint from the Figma Empty Card screen; it sits on the front, so it peels away too */
+/* the frame's white border, drawn over the photo's edge */
+.slot[data-filled]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/card/frame-border.svg") center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+/* Figma Cover "PostStamp": 122px square at x 982, y 73.5 on the 1177 card, kept to the top-right corner */
+.stamp {
+  position: absolute;
+  right: 73px;
+  top: 73.5px;
+  width: 122px;
+  height: 122px;
+  pointer-events: none;
+}
+
+/* "Peel to open" hint, kept to the bottom-right corner; it sits on the front, so it peels away too */
 .hintArrow {
   position: absolute;
-  right: 71px; /* Figma: x 1026 on the 1177 card */
-  top: 58px;
+  /* Figma: an 80px arrow turned 75.4° about its centre at (1082.8, 699.8) on the 1177×773 card */
+  right: 54.2px;
+  bottom: 33.2px;
   width: 80px;
   height: 80px;
+  rotate: 75.4deg;
   pointer-events: none;
 }
 
 .hintText {
   position: absolute;
-  /* Figma's box is 125px at x 978; widened around the same centre, as browser metrics run a little wider */
-  right: 54px;
-  top: 138px;
+  /* Figma: centred on x 1030, top 633; widened around that centre, as browser metrics run a little wider */
+  right: 64.5px;
+  bottom: 98px;
   width: 165px;
   margin: 0;
   white-space: nowrap;
-  color: #000;
-  /* smaller than Figma's 40/31, with the line height equal to the size so the two lines sit evenly */
-  font: 400 32px/32px var(--font-hand), cursive;
+  color: #fff;
+  font: 400 30px/21px var(--font-hand), cursive;
   text-align: center;
   pointer-events: none;
 }

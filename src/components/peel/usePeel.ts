@@ -23,8 +23,8 @@ const TEXTURE_MAX = 2048;
 /** Timings in seconds: the flap trails the pointer a little, and lets go slowly. */
 const TIME = { follow: 0.28, springBack: 0.8, releaseOpen: 0.9, open: 1.3, close: 1.0 };
 const corners = ({ w, h }: Layout) => [[0, 0], [w, 0], [0, h], [w, h]] as const;
-/** Click or button: peel from the top-right corner toward the bottom left. */
-const auto = ({ w }: Layout) => ({ o: { x: w - 4, y: 4 }, n: { x: 0.78, y: -0.63 } });
+/** Click or button: peel from the bottom-right corner, where the cover's arrow points, toward the top left. */
+const auto = ({ w, h }: Layout) => ({ o: { x: w - 4, y: h - 4 }, n: { x: 0.78, y: 0.63 } });
 
 type Vec = { x: number; y: number };
 type Pull = { o: Vec; n: Vec; d: number };
@@ -150,7 +150,7 @@ export function usePeel({ open, onOpenChange, enabled, scale, size, stageRef, fr
         return hasTexture.current;
       }
       if (snap.current !== entry) return hasTexture.current; // a newer snapshot was started; don't overwrite it
-      renderer.setTexture(canvas, size.w + 2 * PEEL_PAD, size.h + 2 * PEEL_PAD, PEEL_PAD);
+      renderer.setTexture(canvas, size.w + 2 * PEEL_PAD, size.h + 2 * PEEL_PAD, PEEL_PAD, front.querySelector<HTMLImageElement>("img[data-peel-back]"));
       hasTexture.current = true;
       return true;
     })().catch((error) => (console.error("Card snapshot failed", error), false));
@@ -226,7 +226,7 @@ export function usePeel({ open, onOpenChange, enabled, scale, size, stageRef, fr
     tween.current = gsap.to(pull.current, { d: to, duration, ease, onUpdate: draw, onComplete: () => setPhase(opened ? "open" : "closed") });
   }
 
-  // Open/close asked for from outside (button, card click): peel from the top-right corner, or curl back.
+  // Open/close asked for from outside (button, card click): peel from the bottom-right corner, or curl back.
   const follow = useEffectEvent(async (next: boolean) => {
     if (next === settled.current) return;
     settled.current = next;

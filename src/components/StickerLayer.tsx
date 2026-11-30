@@ -1,6 +1,6 @@
 "use client";
 
-import { RiCloseLine } from "@remixicon/react";
+import { RiClockwiseLine, RiCloseLine } from "@remixicon/react";
 import Image from "next/image";
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { fromLayout, toLayout, type Layout, type PlacedSticker } from "@/lib/card";
@@ -23,16 +23,20 @@ type Props = {
 
 /** Resize handle corners as [x, y] directions: -1 is left/top, 1 is right/bottom. */
 const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
+type Grip = readonly [-1 | 1, -1 | 1] | "rotate" | null;
 const art = (name: string) => STICKERS.find((s) => s.name === name)!.src;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 /** Keeps at least half of a sticker on the card. */
 const place = (x: number, y: number, size: number, { w, h }: Layout) => ({ x: Math.round(clamp(x, -size / 2, w - size / 2)), y: Math.round(clamp(y, -size / 2, h - size / 2)), size });
+/** Whole degrees from -180 to 179. */
+const turn = (deg: number) => Math.round((((deg % 360) + 540) % 360) - 180);
+const DEG = 180 / Math.PI;
 
 export function StickerLayer({ stickers, scale, layout, onChange, selected, onSelect, dropped }: Props) {
   const layerRef = useRef<HTMLDivElement>(null);
   // While dragging or resizing, the sticker follows this; it is saved on release.
   const [live, setLive] = useState<PlacedSticker | null>(null);
-  const from = useRef<{ x: number; y: number; s: PlacedSticker } | null>(null);
+  const from = useRef<{ x: number; y: number; s: PlacedSticker; cx: number; cy: number } | null>(null);
   const editable = Boolean(onChange);
 
   useGSAP(
@@ -50,30 +54,45 @@ export function StickerLayer({ stickers, scale, layout, onChange, selected, onSe
     onSelect?.(null);
   };
 
-  /** Drag to move (sx/sy 0) or, from a corner handle, to resize with the opposite corner fixed. */
-  const dragHandlers = (s: PlacedSticker, sx: -1 | 0 | 1 = 0, sy: -1 | 0 | 1 = 0) => ({
+  /** Drag to move, from a corner handle to resize with the opposite corner fixed, or from the rotate handle to turn about the centre. */
+  const dragHandlers = (s: PlacedSticker, grip: Grip = null) => ({
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       if (!editable || e.button !== 0) return;
       e.stopPropagation();
       e.preventDefault(); // no native image drag or text selection
-      (e.currentTarget.closest("[data-id]") as HTMLElement).focus();
+      const el = e.currentTarget.closest("[data-id]") as HTMLElement;
+      el.focus();
       e.currentTarget.setPointerCapture(e.pointerId);
-      from.current = { x: e.clientX, y: e.clientY, s };
+      const box = el.getBoundingClientRect(); // a rotated sticker's box still shares its centre
+      from.current = { x: e.clientX, y: e.clientY, s, cx: box.left + box.width / 2, cy: box.top + box.height / 2 };
       setLive(s);
     },
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
       const f = from.current;
       if (!f) return;
       e.stopPropagation();
+      if (grip === "rotate") {
+        const by = (Math.atan2(e.clientY - f.cy, e.clientX - f.cx) - Math.atan2(f.y - f.cy, f.x - f.cx)) * DEG;
+        const deg = (f.s.rotation ?? 0) + by;
+        // Shift snaps to 15° steps
+        return setLive({ ...f.s, rotation: turn(e.shiftKey ? Math.round(deg / 15) * 15 : deg) });
+      }
       const dx = (e.clientX - f.x) / scale;
       const dy = (e.clientY - f.y) / scale;
-      if (!sx) return setLive({ ...f.s, ...place(f.s.x + dx, f.s.y + dy, f.s.size, layout) });
-      const size = Math.round(clamp(f.s.size + (sx * dx + sy * dy) / 2, STICKER_MIN, STICKER_MAX));
-      setLive({ ...f.s, size, x: sx < 0 ? f.s.x + f.s.size - size : f.s.x, y: sy < 0 ? f.s.y + f.s.size - size : f.s.y });
+      if (!grip) return setLive({ ...f.s, ...place(f.s.x + dx, f.s.y + dy, f.s.size, layout) });
+      const [sx, sy] = grip;
+      // the pointer's movement in the sticker's own, unrotated frame
+      const t = (f.s.rotation ?? 0) / DEG;
+      const [cos, sin] = [Math.cos(t), Math.sin(t)];
+      const size = Math.round(clamp(f.s.size + (sx * (dx * cos + dy * sin) + sy * (dy * cos - dx * sin)) / 2, STICKER_MIN, STICKER_MAX));
+      // the centre moves half the growth toward the dragged corner, turned with the sticker, so the opposite corner stays put
+      const [hx, hy] = [(sx * (size - f.s.size)) / 2, (sy * (size - f.s.size)) / 2];
+      const shift = (f.s.size - size) / 2;
+      setLive({ ...f.s, size, x: f.s.x + shift + hx * cos - hy * sin, y: f.s.y + shift + hx * sin + hy * cos });
     },
     onPointerUp: (e: PointerEvent<HTMLElement>) => {
       e.stopPropagation();
-      if (from.current && live && (live.x !== from.current.s.x || live.y !== from.current.s.y || live.size !== from.current.s.size)) save(live);
+      if (from.current && live && live !== from.current.s) save(live);
       from.current = null;
       setLive(null);
     },
@@ -83,10 +102,11 @@ export function StickerLayer({ stickers, scale, layout, onChange, selected, onSe
     },
   });
 
-  // Arrow keys nudge (Shift for bigger steps), Delete/Backspace removes, Escape deselects.
+  // Arrow keys nudge (Shift for bigger steps), [ and ] rotate 15°, Delete/Backspace removes, Escape deselects.
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>, s: PlacedSticker) {
     if (e.key === "Backspace" || e.key === "Delete") return e.preventDefault(), remove(s.id);
     if (e.key === "Escape") return e.currentTarget.blur();
+    if (e.key === "[" || e.key === "]") return e.preventDefault(), save({ ...s, rotation: turn((s.rotation ?? 0) + (e.key === "]" ? 15 : -15)) });
     const step = e.shiftKey ? 32 : 8;
     const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
     if (!move) return;
@@ -104,12 +124,12 @@ export function StickerLayer({ stickers, scale, layout, onChange, selected, onSe
             key={s.id}
             data-id={s.id}
             className={styles.sticker}
-            style={{ left: s.x, top: s.y, width: s.size, height: s.size }}
+            style={{ left: s.x, top: s.y, width: s.size, height: s.size, rotate: s.rotation ? `${s.rotation}deg` : undefined }}
             data-selected={isSelected || undefined}
             {...(editable && {
               tabIndex: 0,
               role: "group",
-              "aria-label": `${s.sticker} sticker. Arrow keys move it, Delete removes it.`,
+              "aria-label": `${s.sticker} sticker. Arrow keys move it, [ and ] rotate it, Delete removes it.`,
               onFocus: () => onSelect?.(s.id),
               onBlur: (e) => !e.currentTarget.contains(e.relatedTarget) && onSelect?.(null),
               onKeyDown: (e) => onKeyDown(e, saved),
@@ -121,8 +141,21 @@ export function StickerLayer({ stickers, scale, layout, onChange, selected, onSe
             {isSelected && (
               <>
                 {CORNERS.map(([sx, sy]) => (
-                  <span key={`${sx}${sy}`} className={styles.handle} data-x={sx} data-y={sy} data-peel-ignore aria-hidden {...dragHandlers(saved, sx, sy)} />
+                  <span key={`${sx}${sy}`} className={styles.handle} data-x={sx} data-y={sy} data-peel-ignore aria-hidden {...dragHandlers(saved, [sx, sy])} />
                 ))}
+                {/* keyboard users rotate with [ and ] on the sticker itself */}
+                <span
+                  className={`aui-cbtn ${styles.rotate}`}
+                  data-variant="stroke"
+                  data-size="md"
+                  data-full-radius
+                  data-peel-ignore
+                  aria-hidden
+                  style={{ scale: 1 / scale }}
+                  {...dragHandlers(saved, "rotate")}
+                >
+                  <RiClockwiseLine className="aui-icon" />
+                </span>
                 <button
                   type="button"
                   className={`aui-cbtn ${styles.remove}`}

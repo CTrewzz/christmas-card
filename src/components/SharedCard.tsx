@@ -14,7 +14,7 @@ const noSubscribe = () => () => {};
  * Once it's been opened, a single button invites them to make a card of their own (not on cards you sent yourself). */
 export function SharedCard({ id, card }: { id: string; card: CardData }) {
   const { scale, layout } = useFitScale();
-  const hasPhotos = card.images.length > 0;
+  const hasPhotos = card.images.some(Boolean);
   const [revealed, setRevealed] = useState(false);
   // a card with no photos can't be opened, so its invitation shows from the start
   const [invited, setInvited] = useState(!hasPhotos);

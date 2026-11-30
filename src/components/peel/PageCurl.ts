@@ -6,7 +6,7 @@
  * the edge being peeled. Seen from above, the shader draws, bottom to top: the unpeeled front, the roll's
  * shadow on whatever is below, the flap's shadow, then the back of the paper.
  *
- * The back is its own texture (see paintBack): plain white, ringed by an even green then red outline.
+ * The back is its own texture (see paintBack): the cover pattern, ringed by an even green then red outline.
  * Folding only mirrors and wraps the paper, so the outline keeps the same width at every angle.
  */
 
@@ -90,8 +90,9 @@ const RIM = 2.2;
 const GREEN = "#036C30";
 const RED = "#E20F14";
 
-/** The back of the paper as it shows when lifted: white, ringed by an even green outline, then an even red one. */
-function paintBack(front: HTMLCanvasElement, pxPerUnit: number): HTMLCanvasElement {
+/** The back of the paper as it shows when lifted: the cover pattern (white until it has loaded), ringed by an even
+ * green outline, then an even red one. The cover is laid out like the card's .bg image: 6 units left, 2 up, 12 bigger. */
+function paintBack(front: HTMLCanvasElement, pxPerUnit: number, pad: number, cover: HTMLImageElement | null): HTMLCanvasElement {
   const { width, height } = front;
   const canvas = () => Object.assign(document.createElement("canvas"), { width, height });
 
@@ -126,7 +127,19 @@ function paintBack(front: HTMLCanvasElement, pxPerUnit: number): HTMLCanvasEleme
   };
   grow(tint(RED), 2 * RIM * pxPerUnit);
   grow(tint(GREEN), RIM * pxPerUnit);
-  g.drawImage(shape, 0, 0);
+  if (!cover?.naturalWidth) {
+    g.drawImage(shape, 0, 0);
+    return out;
+  }
+  // the cover, cut to the paper's hard edge (its own soft shadow falls outside)
+  const paperBack = canvas();
+  const pg = paperBack.getContext("2d")!;
+  const w = width / pxPerUnit - 2 * pad;
+  const h = height / pxPerUnit - 2 * pad;
+  pg.drawImage(cover, (pad - 6) * pxPerUnit, (pad - 2) * pxPerUnit, (w + 12) * pxPerUnit, (h + 12) * pxPerUnit);
+  pg.globalCompositeOperation = "destination-in";
+  pg.drawImage(shape, 0, 0);
+  g.drawImage(paperBack, 0, 0);
   return out;
 }
 
@@ -200,13 +213,15 @@ export class PageCurl {
     }
   }
 
-  /** Uploads a snapshot of the front. w/h/pad are in card units: the snapshot is the card plus pad on every side. */
-  setTexture(source: HTMLCanvasElement, w: number, h: number, pad: number) {
+  /** Uploads a snapshot of the front. w/h/pad are in card units: the snapshot is the card plus pad on every side.
+   * cover is the pattern printed on the back of the paper. */
+  setTexture(source: HTMLCanvasElement, w: number, h: number, pad: number, cover: HTMLImageElement | null) {
     const { gl } = this;
-    const size = `${source.width}x${source.height}`;
+    const size = `${source.width}x${source.height} ${cover?.currentSrc}`;
     // painting the back is the costly part (a full-size pixel pass and dozens of canvas copies): do it once per size
-    const images = size === this.backSize ? [source] : [source, paintBack(source, source.width / w)];
-    this.backSize = size;
+    const images = size === this.backSize ? [source] : [source, paintBack(source, source.width / w, pad, cover)];
+    // a cover that hadn't loaded yet was painted white: try again next snapshot
+    this.backSize = cover?.naturalWidth ? size : "";
     images.forEach((image, unit) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, this.textures[unit]);

@@ -1,40 +1,125 @@
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-12);
+/* the card's six photo frames, 3 × 2 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--spacing-8);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.name {
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-6);
+  aspect-ratio: 1;
+  border-radius: var(--radius-12);
+  background: var(--bg-white-0);
+  box-shadow: inset 0 0 0 1px var(--stroke-soft-200);
   overflow: hidden;
-  color: var(--text-strong-950);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.status {
-  color: var(--text-strong-950);
+.tile[data-state="empty"] {
+  box-shadow: none;
+  outline: 1px dashed var(--stroke-sub-300);
+  outline-offset: -1px;
 }
 
-.failed {
-  color: var(--state-error-base);
+.tile[data-drag] {
+  background: var(--bg-weak-50);
+  outline: 1px dashed var(--primary-base);
 }
 
-/* Figma: the delete button turns red on a failed upload */
-.card[data-state="error"] :global(.aui-cbtn) {
-  --_fg: var(--state-error-base);
+.tile[data-state="error"] {
+  box-shadow: inset 0 0 0 1px var(--state-error-base);
 }
 
-.card[data-state="progress"] .spinner {
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-4);
+  width: 100%;
+  height: 100%;
+  color: var(--text-sub-600);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.empty:hover {
+  background: var(--bg-weak-50);
+}
+
+.empty:focus-within,
+.replace:focus-within {
+  box-shadow: var(--focus-important);
+}
+
+.empty :global(.aui-icon) {
+  width: 24px;
+  height: 24px;
+  color: var(--icon-sub-600);
+}
+
+.thumbButton {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.thumb {
+  position: absolute;
+  inset: 0;
+}
+
+.actions {
+  position: absolute;
+  right: var(--spacing-4);
+  bottom: var(--spacing-4);
+  left: var(--spacing-4);
+  display: flex;
+  justify-content: center;
+  gap: var(--spacing-4);
+}
+
+/* the Align UI compact button is absolutely placed by default; these sit in a row */
+.actions :global(.aui-cbtn) {
+  position: static;
+  cursor: pointer;
+}
+
+.corner {
+  position: absolute;
+  top: var(--spacing-4);
+  right: var(--spacing-4);
+}
+
+.progress {
+  width: 60%;
+}
+
+.spinner {
+  width: 20px;
+  height: 20px;
   color: var(--primary-base);
   animation: spin 1s linear infinite;
 }
 
-.retry {
-  align-self: flex-start;
-  margin-top: var(--spacing-4);
+.errorIcon {
+  width: 20px;
+  height: 20px;
+  color: var(--state-error-base);
+}
+
+.failed {
+  color: var(--state-error-base);
 }
 
 @keyframes spin {

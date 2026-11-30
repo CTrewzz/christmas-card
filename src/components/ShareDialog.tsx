@@ -1,12 +1,24 @@
 "use client";
 
-import { RiCheckLine, RiErrorWarningLine, RiFileCopyLine, RiLinkM } from "@remixicon/react";
+import { RiCheckLine, RiErrorWarningLine, RiFileCopyLine, RiLinkM, RiMailLine, RiShareForwardLine, RiWhatsappLine } from "@remixicon/react";
 import { useEffect, useRef, useState } from "react";
 import styles from "./ShareDialog.module.css";
 
 export type ShareState = { status: "closed" } | { status: "done"; url: string } | { status: "error"; error: string };
 
 type Props = { state: ShareState; onClose: () => void; onRetry: () => void };
+
+const SUBJECT = "A Christmas card for you";
+const MESSAGE = "I made you a Christmas card 🎄";
+
+/** One-tap ways to send the link, as links the system hands to the right app. */
+function sendLinks(url: string) {
+  const text = encodeURIComponent(`${MESSAGE} ${url}`);
+  return [
+    { label: "Email", Icon: RiMailLine, href: `mailto:?subject=${encodeURIComponent(SUBJECT)}&body=${encodeURIComponent(`${MESSAGE}\n\n${url}`)}` },
+    { label: "WhatsApp", Icon: RiWhatsappLine, href: `https://wa.me/?text=${text}`, newTab: true },
+  ];
+}
 
 /** Shows the card's share link with a copy button, or why sharing failed. */
 export function ShareDialog({ state, onClose, onRetry }: Props) {
@@ -26,9 +38,16 @@ export function ShareDialog({ state, onClose, onRetry }: Props) {
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  async function copy(url: string) {
-    await navigator.clipboard.writeText(url).catch(() => null);
-    setCopied(true);
+  // clipboard can be refused (permissions, insecure origin): only say "Copied" when it worked; the field stays selectable
+  function copy(url: string) {
+    navigator.clipboard.writeText(url).then(() => setCopied(true), () => null);
+  }
+
+  // The system share sheet (phones, Safari on Mac, Windows). It needs a fresh tap, so it lives here rather than
+  // on "Share Card", whose save request can outlast the tap. Closing the sheet rejects with AbortError: nothing to do.
+  const canShare = typeof navigator !== "undefined" && "share" in navigator;
+  function send(url: string) {
+    navigator.share({ title: SUBJECT, text: MESSAGE, url }).catch(() => null);
   }
 
   return (
@@ -68,6 +87,20 @@ export function ShareDialog({ state, onClose, onRetry }: Props) {
                 </span>
               </button>
             </div>
+          </div>
+          <div className={styles.send}>
+            {/* the share sheet already lists Mail, Messages, WhatsApp and the rest, so the app links are only for browsers without one */}
+            {canShare ? (
+              <button type="button" className="aui-btn" data-type="primary" data-variant="filled" data-size="sm" onClick={() => send(state.url)}>
+                <RiShareForwardLine className="aui-icon" />
+                <span className="aui-btn__text label-sm">Send…</span>
+              </button>
+            ) : sendLinks(state.url).map(({ label, Icon, href, newTab }) => (
+              <a key={label} href={href} className="aui-btn" data-type="neutral" data-variant="stroke" data-size="sm" {...(newTab && { target: "_blank", rel: "noopener noreferrer" })}>
+                <Icon className="aui-icon" />
+                <span className="aui-btn__text label-sm">{label}</span>
+              </a>
+            ))}
           </div>
         </div>
       )}

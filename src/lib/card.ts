@@ -19,13 +19,20 @@ export function fromLayout(s: PlacedSticker, l: Layout): PlacedSticker {
 
 export const LIMITS = { title: 60, wish: 300, name: 30, images: 6, imageBytes: 25 * 1024 * 1024, stickers: 60 } as const;
 
-/** x/y are the sticker's top-left corner in card units. side "back" puts it on the photos; otherwise it's on the message. */
-export type PlacedSticker = { id: string; sticker: string; x: number; y: number; size: number; side?: "back" };
+/** x/y are the sticker's top-left corner in card units. side "back" puts it on the photos; otherwise it's on the message.
+ * rotation is clockwise degrees about its centre, -180 to 180; cards saved before it existed have none, which is 0. */
+export type PlacedSticker = { id: string; sticker: string; x: number; y: number; size: number; side?: "back"; rotation?: number };
 export type CardSide = "front" | "back";
 export const sideOf = (s: PlacedSticker): CardSide => s.side ?? "front";
 
-/** Images are resized in the browser and kept as data URLs, so a whole card is one small JSON document. */
-export type CardData = { title: string; wish: string; name: string; images: string[]; stickers: PlacedSticker[] };
+/** The square part of a photo shown in its frame, as fractions of the photo's width and height (so w × width = h × height). */
+export type Crop = { x: number; y: number; w: number; h: number };
+/** No crop shows the middle square, like object-fit: cover. */
+export type Photo = { src: string; crop?: Crop };
+
+/** Images are resized in the browser and kept as data URLs, so a whole card is one small JSON document.
+ * images has one entry per photo frame, in order; null leaves that frame empty. */
+export type CardData = { title: string; wish: string; name: string; images: (Photo | null)[]; stickers: PlacedSticker[] };
 
 export const EMPTY_CARD: CardData = { title: "", wish: "", name: "", images: [], stickers: [] };
 
@@ -55,14 +62,31 @@ export function parseCard(input: unknown): CardData | string {
   const c = input as Record<string, unknown>;
   if (!isText(c.title, LIMITS.title) || !isText(c.wish, LIMITS.wish) || !isText(c.name, LIMITS.name)) return "The card text is too long.";
   if (!Array.isArray(c.images) || c.images.length > LIMITS.images) return `A card can have up to ${LIMITS.images} images.`;
-  if (!c.images.every((url) => typeof url === "string" && url.length <= MAX_IMAGE_CHARS && IMAGE_URL.test(url))) return "One of the images isn't a supported photo.";
+  const images: (Photo | null)[] = [];
+  for (const img of c.images as unknown[]) {
+    if (img === null) {
+      images.push(null);
+      continue;
+    }
+    // cards saved before frames and crops were a list of data URLs
+    const p = (typeof img === "string" ? { src: img } : img) as Record<string, unknown> | null;
+    if (!p || typeof p.src !== "string" || p.src.length > MAX_IMAGE_CHARS || !IMAGE_URL.test(p.src)) return "One of the images isn't a supported photo.";
+    if (p.crop === undefined) {
+      images.push({ src: p.src });
+      continue;
+    }
+    const k = p.crop as Record<string, unknown> | null;
+    if (!k || !isNum(k.x, 0, 1) || !isNum(k.y, 0, 1) || !isNum(k.w, 0.01, 1) || !isNum(k.h, 0.01, 1) || k.x + k.w > 1.001 || k.y + k.h > 1.001) return "One of the images has an unknown crop.";
+    images.push({ src: p.src, crop: { x: k.x, y: k.y, w: k.w, h: k.h } });
+  }
   if (!Array.isArray(c.stickers) || c.stickers.length > LIMITS.stickers) return `A card can have up to ${LIMITS.stickers} stickers.`;
   const stickers: PlacedSticker[] = [];
   for (const s of c.stickers as Record<string, unknown>[]) {
     if (!s || typeof s !== "object" || !isText(s.id, 40) || typeof s.sticker !== "string" || !STICKER_NAMES.has(s.sticker)) return "One of the stickers is unknown.";
     if (!isNum(s.size, STICKER_MIN, STICKER_MAX) || !isNum(s.x, -s.size, CARD_W) || !isNum(s.y, -s.size, CARD_H)) return "One of the stickers is off the card.";
     if (s.side !== undefined && s.side !== "back") return "One of the stickers is on an unknown side.";
-    stickers.push({ id: s.id, sticker: s.sticker, x: s.x, y: s.y, size: s.size, ...(s.side === "back" && { side: "back" as const }) });
+    if (s.rotation !== undefined && !isNum(s.rotation, -180, 180)) return "One of the stickers has an unknown rotation.";
+    stickers.push({ id: s.id, sticker: s.sticker, x: s.x, y: s.y, size: s.size, ...(s.side === "back" && { side: "back" as const }), ...(s.rotation ? { rotation: s.rotation } : {}) });
   }
-  return { title: c.title, wish: c.wish, name: c.name, images: c.images as string[], stickers };
+  return { title: c.title, wish: c.wish, name: c.name, images, stickers };
 }

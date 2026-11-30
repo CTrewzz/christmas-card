@@ -1,13 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { CARD_H, CARD_W, LANDSCAPE, PORTRAIT, type CardData, type CardSide, type Layout } from "@/lib/card";
+import { CARD_H, CARD_W, LANDSCAPE, PORTRAIT, type CardData, type CardSide, type Layout, type Photo } from "@/lib/card";
 import styles from "./Card.module.css";
 import { PEEL_PAD, usePeel } from "./peel/usePeel";
 
-/** Photo slots on the back of the card (Figma "Content Revealed"), as top-left corners in card units: 3 × 2, or 2 × 3 in portrait. */
+/** Photo slots on the back of the card, as top-left corners in card units: 3 × 2, or 2 × 3 in portrait.
+ * The 280px frames are spaced evenly in the 1105 × 701 panel: 47 units apart (and from its edges) across the short side, ~67 along the long one. */
 const slots = (portrait: boolean) =>
-  Array.from({ length: 6 }, (_, i) => (portrait ? { left: 102 + 337 * (i % 2), top: 135 + 337 * Math.floor(i / 2) } : { left: 135 + 337 * (i % 3), top: 123 + 294 * Math.floor(i / 3) }));
+  Array.from({ length: 6 }, (_, i) => (portrait ? { left: 83 + 327 * (i % 2), top: 102 + 346 * Math.floor(i / 2) } : { left: 102 + 346 * (i % 3), top: 83 + 327 * Math.floor(i / 3) }));
+
+/** A photo filling a square box (its className sets size and place), showing the photo's crop or else its middle square. */
+export function PhotoView({ photo, alt, className }: { photo: Photo; alt: string; className?: string }) {
+  const c = photo.crop;
+  const style: CSSProperties = c
+    ? { width: `${100 / c.w}%`, height: `${100 / c.h}%`, left: `${(-c.x / c.w) * 100}%`, top: `${(-c.y / c.h) * 100}%` }
+    : { inset: 0, width: "100%", height: "100%", objectFit: "cover" };
+  return (
+    <span className={className} style={{ overflow: "hidden" }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- data URL photo */}
+      <img src={photo.src} alt={alt} draggable={false} style={{ position: "absolute", maxWidth: "none", ...style }} />
+    </span>
+  );
+}
 
 /** Scale and layout that fit the card in the window, whichever way round shows it bigger. Scale is 0 until measured.
  * Landscape keeps the Figma frame's margins (1440 × 800 around a 1177 × 773 card); portrait leaves room above and
@@ -59,7 +74,10 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
   const peel = usePeel({ open, onOpenChange, enabled: peelable, scale, size: layout, stageRef, frontRef, canvasRef, contentKey });
 
   const portrait = layout === PORTRAIT;
-  const bg = portrait ? "/card/card-portrait.svg" : "/card/card.svg";
+  // Figma "Cover": the striped paper behind the message
+  const cover = portrait ? "/card/cover-portrait.svg" : "/card/cover.svg";
+  // the same stripes without the red message panel: the back of the paper, and behind the photos' green panel
+  const coverBack = portrait ? "/card/cover-back-portrait.svg" : "/card/cover-back.svg";
   const box = { width: layout.w, height: layout.h };
   return (
     <main className={styles.viewport}>
@@ -74,16 +92,14 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
         >
           <div className={styles.back} data-hidden={peel.phase === "closed" || undefined} aria-hidden={!open}>
             {/* eslint-disable-next-line @next/next/no-img-element -- static SVG with Figma's shadows, drawn at its own size */}
-            <img src={bg} alt="" className={styles.bg} draggable={false} />
+            <img src={coverBack} alt="" className={styles.bg} draggable={false} />
+            <div className={styles.panel} />
             <ul className={styles.slots} aria-label="Photos">
             {slots(portrait).map((pos, i) => {
-              const src = card.images[i];
+              const photo = card.images[i];
               return (
-                <li key={i} className={styles.slot} style={pos} data-filled={src ? "" : undefined}>
-                  {src && (
-                    // eslint-disable-next-line @next/next/no-img-element -- data URL photo
-                    <img src={src} alt={`Photo ${i + 1} of ${card.images.length}`} className={styles.photo} draggable={false} />
-                  )}
+                <li key={i} className={styles.slot} style={pos} data-filled={photo ? "" : undefined}>
+                  {photo && <PhotoView photo={photo} alt={`Photo ${i + 1}`} className={styles.photo} />}
                 </li>
               );
             })}
@@ -95,13 +111,18 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
           <div ref={frontRef} className={styles.front} style={{ "--pad": `${PEEL_PAD}px` } as CSSProperties} data-hidden={peel.phase !== "closed" || undefined} aria-hidden={open}>
             <div className={styles.sheet} style={box}>
               {/* eslint-disable-next-line @next/next/no-img-element -- static SVG with Figma's shadows, drawn at its own size */}
-              <img src={bg} alt="" className={styles.bg} draggable={false} />
+              <img src={cover} alt="" className={styles.bg} draggable={false} />
+              {/* never shown here: the peel paints it on the back of the paper as it curls */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- static SVG drawn into the peel's canvas */}
+              <img src={coverBack} alt="" hidden data-peel-back data-peel-ignore />
+              {/* eslint-disable-next-line @next/next/no-img-element -- static image drawn into the peel snapshot */}
+              <img src="/card/post-stamp.png" alt="" className={styles.stamp} draggable={false} />
               <div className={styles.message}>
                 <h1 className={styles.title}>{card.title || "Title"}</h1>
                 <p className={styles.wish}>{card.wish || "Your Wish"}</p>
               </div>
               <p className={styles.signature}>Love, {card.name || "Name"}</p>
-              {/* Figma Empty Card: a hand-drawn arrow at the top-right corner, where the paper peels from */}
+              {/* Figma Cover: a hand-drawn arrow pointing at the bottom-right corner */}
               {peelable && (
                 <>
                   {/* eslint-disable-next-line @next/next/no-img-element -- small static SVG */}

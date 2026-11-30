@@ -2,7 +2,7 @@
 
 import { RiCloseLine, RiErrorWarningFill, RiInformationFill } from "@remixicon/react";
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import { LIMITS, type CardData, type FieldErrors, type TextField } from "@/lib/card";
+import { LIMITS, type CardData, type FieldErrors, type Photo, type TextField } from "@/lib/card";
 import styles from "./EditDrawer.module.css";
 import { ImageUploads } from "./ImageUploads";
 
@@ -13,7 +13,7 @@ type Props = {
   /** Every keystroke and image goes straight to the card, so the change shows as you type. */
   onChange: (card: CardData) => void;
   /** Images arrive one by one, so they are added with a functional update. */
-  onImages: (update: (images: string[]) => string[]) => void;
+  onImages: (update: (images: (Photo | null)[]) => (Photo | null)[]) => void;
   onSave: () => void;
   /** Close without keeping the changes made since the drawer opened (the ✕ button). */
   onCancel: () => void;
@@ -44,7 +44,8 @@ export function EditDrawer({ open, card, errors, onChange, onImages, onSave, onC
       ref={dialogRef}
       className={`aui-drawer ${styles.drawer}`}
       aria-labelledby="edit-card-title"
-      onCancel={(e) => (e.preventDefault(), onDismiss())}
+      // only the dialog's own Escape: a file picker closed without a choice fires a bubbling "cancel" on its input
+      onCancel={(e) => e.target === e.currentTarget && (e.preventDefault(), onDismiss())}
       onClick={(e) => e.target === e.currentTarget && onDismiss()}
     >
       <div className={styles.panel}>
