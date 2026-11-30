@@ -179,12 +179,11 @@ export function CardEditor() {
             data-type="neutral"
             data-variant="ghost"
             data-size="md"
-            data-icon-only
-            aria-label="Stickers"
             aria-expanded={wheelOpen}
             onClick={() => showWheel(!wheelOpen)}
           >
             <RiFunctionAddLine className="aui-icon" />
+            <span className="aui-btn__text label-sm">Stickers</span>
           </button>
         </div>
       </div>
