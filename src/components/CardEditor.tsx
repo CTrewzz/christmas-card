@@ -106,6 +106,16 @@ export function CardEditor() {
     }
   }
 
+  /** Blank card, message side up. The autosave below then keeps the blank one. */
+  function startOver() {
+    setCard(EMPTY_CARD);
+    setRevealed(false);
+    setSelected(null);
+    setErrors({});
+    lastShared.current = null;
+    beforeEdit.current = EMPTY_CARD; // so the drawer's ✕ doesn't bring the old card back
+  }
+
   // Keep the card, the side shown and the last link in this browser, so a refresh picks up where it left off.
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -195,6 +205,7 @@ export function CardEditor() {
         onChange={onChange}
         onImages={(update) => setCard((c) => ({ ...c, images: update(c.images) }))}
         onSave={save}
+        onStartOver={startOver}
         onCancel={() => {
           setCard(beforeEdit.current);
           setDrawerOpen(false);
@@ -204,7 +215,13 @@ export function CardEditor() {
           setDrawerOpen(false);
         }}
       />
-      <ShareDialog state={share} onClose={() => setShare({ status: "closed" })} onRetry={shareCard} />
+      <ShareDialog state={share} onClose={() => setShare({ status: "closed" })}
+        onRetry={shareCard}
+        onNewCard={() => {
+          startOver();
+          setShare({ status: "closed" });
+        }}
+      />
     </>
   );
 }

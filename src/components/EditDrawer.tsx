@@ -15,19 +15,24 @@ type Props = {
   /** Images arrive one by one, so they are added with a functional update. */
   onImages: (update: (images: (Photo | null)[]) => (Photo | null)[]) => void;
   onSave: () => void;
+  /** Clear the whole card (text, photos, stickers), after a second tap to confirm. */
+  onStartOver: () => void;
   /** Close without keeping the changes made since the drawer opened (the ✕ button). */
   onCancel: () => void;
   /** Click outside or Escape: close and keep everything, even with required fields still empty. */
   onDismiss: () => void;
 };
 
-export function EditDrawer({ open, card, errors, onChange, onImages, onSave, onCancel, onDismiss }: Props) {
+export function EditDrawer({ open, card, errors, onChange, onImages, onSave, onStartOver, onCancel, onDismiss }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   // counts openings, so the image field can clear the last visit's failed uploads
   const [session, setSession] = useState(0);
   const [wasOpen, setWasOpen] = useState(open);
+  // Start Over asks once ("Clear Everything?") before clearing
+  const [confirming, setConfirming] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
+    setConfirming(false);
     if (open) setSession((n) => n + 1);
   }
 
@@ -102,6 +107,24 @@ export function EditDrawer({ open, card, errors, onChange, onImages, onSave, onC
         </form>
 
         <footer className="aui-drawer__footer" data-stretch>
+          <button
+            type="button"
+            className="aui-btn"
+            data-type={confirming ? "error" : "neutral"}
+            data-variant={confirming ? "filled" : "ghost"}
+            data-size="md"
+            onClick={() => {
+              if (!confirming) return setConfirming(true);
+              setConfirming(false);
+              onStartOver();
+              setSession((n) => n + 1); // drop failed uploads from the old card too
+            }}
+            onBlur={() => setConfirming(false)}
+          >
+            <span className="aui-btn__text label-sm" aria-live="polite">
+              {confirming ? "Clear Everything?" : "Start Over"}
+            </span>
+          </button>
           <button type="submit" form="edit-card-form" className="aui-btn" data-type="neutral" data-variant="stroke" data-size="md">
             <span className="aui-btn__text label-sm">Save Changes</span>
           </button>

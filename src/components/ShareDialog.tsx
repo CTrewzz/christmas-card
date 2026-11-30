@@ -6,7 +6,8 @@ import styles from "./ShareDialog.module.css";
 
 export type ShareState = { status: "closed" } | { status: "done"; url: string } | { status: "error"; error: string };
 
-type Props = { state: ShareState; onClose: () => void; onRetry: () => void };
+/** onNewCard: the card is safe at its link, so starting another needs no confirmation. */
+type Props = { state: ShareState; onClose: () => void; onRetry: () => void; onNewCard: () => void };
 
 const SUBJECT = "A Christmas card for you";
 const MESSAGE = "I made you a Christmas card 🎄";
@@ -21,7 +22,7 @@ function sendLinks(url: string) {
 }
 
 /** Shows the card's share link with a copy button, or why sharing failed. */
-export function ShareDialog({ state, onClose, onRetry }: Props) {
+export function ShareDialog({ state, onClose, onRetry, onNewCard }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState(false);
   const open = state.status !== "closed";
@@ -110,6 +111,11 @@ export function ShareDialog({ state, onClose, onRetry }: Props) {
           {state.status === "error" && (
             <button type="button" className="aui-btn" data-type="neutral" data-variant="stroke" data-size="sm" onClick={onRetry}>
               <span className="aui-btn__text label-sm">Try Again</span>
+            </button>
+          )}
+          {state.status === "done" && (
+            <button type="button" className="aui-btn" data-type="neutral" data-variant="stroke" data-size="sm" onClick={onNewCard}>
+              <span className="aui-btn__text label-sm">New Card</span>
             </button>
           )}
           <button type="button" className="aui-btn" data-type="primary" data-variant="filled" data-size="sm" onClick={onClose} autoFocus>
