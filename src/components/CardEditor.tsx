@@ -2,7 +2,8 @@
 
 import { RiFunctionAddLine } from "@remixicon/react";
 import { useEffect, useRef, useState } from "react";
-import { EMPTY_CARD, fromLayout, missingFields, sideOf, type CardData, type FieldErrors } from "@/lib/card";
+import { EMPTY_CARD, fromLayout, missingFields, parseCard, sideOf, type CardData, type FieldErrors } from "@/lib/card";
+import { loadDraft, saveDraft } from "@/lib/draft";
 import { rememberMine } from "@/lib/mine";
 import { STICKER_SIZE, STICKERS } from "@/lib/stickers";
 import { Card, useFitScale } from "./Card";
@@ -80,9 +81,6 @@ export function CardEditor() {
     setDropped(id);
   }
 
-  // Peeling is by dragging only; a click on the open card curls it shut (unless it just deselected a sticker).
-  const hadSelection = useRef(false);
-
   // Share: saves the card and shows its link. An unchanged card reuses the last link.
   const [sharing, setSharing] = useState(false);
   const [share, setShare] = useState<ShareState>({ status: "closed" });
@@ -108,6 +106,28 @@ export function CardEditor() {
     }
   }
 
+  // Keep the card, the side shown and the last link in this browser, so a refresh picks up where it left off.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    void loadDraft().then((d) => {
+      const saved = parseCard(d?.card);
+      if (typeof saved !== "string") {
+        setCard(saved);
+        setRevealed(d?.revealed === true);
+        lastShared.current = d?.shared ?? null;
+      }
+      setLoaded(true);
+    });
+  }, []);
+  useEffect(() => {
+    if (!loaded) return; // don't overwrite the saved card with the empty one before it's read
+    // shortcut: a refresh within 300ms of the last keystroke loses that keystroke; save on pagehide if that matters
+    const t = setTimeout(() => void saveDraft({ card, revealed, shared: lastShared.current }), 300);
+    return () => clearTimeout(t);
+  }, [loaded, card, revealed, share]); // share: a new link is in lastShared
+
+  // the card mounts once the draft is in, so it doesn't flash empty or peel open on load
+  if (!loaded) return null;
   return (
     <>
       <Card
@@ -118,8 +138,6 @@ export function CardEditor() {
         layout={layout}
         stageRef={stageRef}
         snapshotKey={selected}
-        onPointerDownCapture={() => (hadSelection.current = selected !== null)}
-        onClick={() => !hadSelection.current && setRevealed(false)}
         stickers={(side) => (
           <StickerLayer
             stickers={card.stickers.filter((s) => sideOf(s) === side)}

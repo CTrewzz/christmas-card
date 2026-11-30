@@ -53,7 +53,6 @@ type Props = {
   scale: number;
   layout: Layout;
   stageRef?: RefObject<HTMLDivElement | null>;
-  onPointerDownCapture?: () => void;
   /** A click on the card that wasn't the end of a peel drag. */
   onClick?: () => void;
   /** Anything else drawn on the front that should be in the peel, such as the selected sticker. */
@@ -63,7 +62,7 @@ type Props = {
 };
 
 /** The scalloped card: message on the front, which peels away (WebGL page curl) to show up to six photos. */
-export function Card({ card, open, onOpenChange, peelable = true, scale, layout, stageRef: outerStageRef, onPointerDownCapture, onClick, snapshotKey, stickers }: Props) {
+export function Card({ card, open, onOpenChange, peelable = true, scale, layout, stageRef: outerStageRef, onClick, snapshotKey, stickers }: Props) {
   const ownStageRef = useRef<HTMLDivElement>(null);
   const stageRef = outerStageRef ?? ownStageRef;
   const frontRef = useRef<HTMLDivElement>(null);
@@ -86,7 +85,6 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
           ref={stageRef}
           className={styles.stage}
           style={{ scale, ...box }}
-          onPointerDownCapture={onPointerDownCapture}
           onClick={() => !peel.consumeClick() && onClick?.()}
           {...peel.handlers}
         >
