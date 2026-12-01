@@ -1,7 +1,9 @@
 "use client";
 
+import { RiCloseLine } from "@remixicon/react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { CARD_H, CARD_W, LANDSCAPE, PORTRAIT, type CardData, type CardSide, type Layout, type Photo } from "@/lib/card";
+import { stampSrc } from "@/lib/stamps";
 import styles from "./Card.module.css";
 import { PEEL_PAD, usePeel } from "./peel/usePeel";
 
@@ -59,10 +61,14 @@ type Props = {
   snapshotKey?: unknown;
   /** Sticker layer for each side: the front's peels away with the message, the back's stays on the photos. */
   stickers?: (side: CardSide) => ReactNode;
+  /** Editing only: outline the stamp's spot. "near" lights it up while a dragged stamp is close enough to snap in. */
+  stampSlot?: "idle" | "near";
+  /** Editing only: the placed stamp can be selected and removed (not moved, resized or turned). */
+  onRemoveStamp?: () => void;
 };
 
 /** The scalloped card: message on the front, which peels away (WebGL page curl) to show up to six photos. */
-export function Card({ card, open, onOpenChange, peelable = true, scale, layout, stageRef: outerStageRef, onClick, snapshotKey, stickers }: Props) {
+export function Card({ card, open, onOpenChange, peelable = true, scale, layout, stageRef: outerStageRef, onClick, snapshotKey, stickers, stampSlot, onRemoveStamp }: Props) {
   const ownStageRef = useRef<HTMLDivElement>(null);
   const stageRef = outerStageRef ?? ownStageRef;
   const frontRef = useRef<HTMLDivElement>(null);
@@ -113,8 +119,52 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
               {/* never shown here: the peel paints it on the back of the paper as it curls */}
               {/* eslint-disable-next-line @next/next/no-img-element -- static SVG drawn into the peel's canvas */}
               <img src={coverBack} alt="" hidden data-peel-back data-peel-ignore />
-              {/* eslint-disable-next-line @next/next/no-img-element -- static image drawn into the peel snapshot */}
-              <img src="/card/post-stamp.png" alt="" className={styles.stamp} draggable={false} />
+              {card.stamp &&
+                (onRemoveStamp ? (
+                  // selected while focused: a click focuses it, and only the remove button (or Delete) does anything
+                  <div
+                    className={`${styles.stamp} ${styles.stampEdit}`}
+                    style={{ "--z": scale } as CSSProperties}
+                    tabIndex={0}
+                    role="group"
+                    aria-label={`${card.stamp} stamp. Delete removes it.`}
+                    data-stamp
+                    onPointerDown={(e) => (e.stopPropagation(), e.preventDefault(), e.currentTarget.focus())}
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Backspace" || e.key === "Delete") {
+                        e.preventDefault();
+                        onRemoveStamp();
+                      }
+                      if (e.key === "Escape") e.currentTarget.blur();
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- static image drawn into the peel snapshot */}
+                    <img src={stampSrc(card.stamp)} alt="" draggable={false} />
+                    <button
+                      type="button"
+                      className={`aui-cbtn ${styles.stampRemove}`}
+                      data-variant="stroke"
+                      data-size="md"
+                      data-full-radius
+                      data-peel-ignore
+                      style={{ scale: 1 / scale }}
+                      aria-label={`Remove ${card.stamp} stamp`}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => (e.stopPropagation(), onRemoveStamp())}
+                    >
+                      <RiCloseLine className="aui-icon" />
+                    </button>
+                  </div>
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element -- static image drawn into the peel snapshot
+                  <img src={stampSrc(card.stamp)} alt={`${card.stamp} stamp`} className={styles.stamp} draggable={false} />
+                ))}
+              {stampSlot && (
+                <div className={`${styles.stamp} ${styles.stampSlot}`} data-near={stampSlot === "near" || undefined} data-stamp-slot aria-hidden>
+                  {!card.stamp && "Stamp"}
+                </div>
+              )}
               <div className={styles.message}>
                 <h1 className={styles.title}>{card.title || "Title"}</h1>
                 <p className={styles.wish}>{card.wish || "Your Wish"}</p>

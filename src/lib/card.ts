@@ -1,3 +1,4 @@
+import { STAMPS } from "./stamps";
 import { STICKER_MAX, STICKER_MIN, STICKERS } from "./stickers";
 
 /** Card size in Figma units; everything on the card is laid out in these and scaled to fit the window. */
@@ -31,10 +32,11 @@ export type Crop = { x: number; y: number; w: number; h: number };
 export type Photo = { src: string; crop?: Crop };
 
 /** Images are resized in the browser and kept as data URLs, so a whole card is one small JSON document.
- * images has one entry per photo frame, in order; null leaves that frame empty. */
-export type CardData = { title: string; wish: string; name: string; images: (Photo | null)[]; stickers: PlacedSticker[] };
+ * images has one entry per photo frame, in order; null leaves that frame empty.
+ * stamp names one of STAMPS for the cover's corner; null is no stamp yet. */
+export type CardData = { title: string; wish: string; name: string; images: (Photo | null)[]; stickers: PlacedSticker[]; stamp: string | null };
 
-export const EMPTY_CARD: CardData = { title: "", wish: "", name: "", images: [], stickers: [] };
+export const EMPTY_CARD: CardData = { title: "", wish: "", name: "", images: [], stickers: [], stamp: null };
 
 export type TextField = "title" | "wish" | "name";
 export type FieldErrors = Partial<Record<TextField, string>>;
@@ -52,6 +54,7 @@ export function missingFields(card: CardData): FieldErrors {
 const MAX_IMAGE_CHARS = 1_200_000;
 const IMAGE_URL = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
 const STICKER_NAMES = new Set(STICKERS.map((s) => s.name));
+const STAMP_NAMES = new Set(STAMPS.map((s) => s.name));
 
 const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
 const isNum = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
@@ -88,5 +91,8 @@ export function parseCard(input: unknown): CardData | string {
     if (s.rotation !== undefined && !isNum(s.rotation, -180, 180)) return "One of the stickers has an unknown rotation.";
     stickers.push({ id: s.id, sticker: s.sticker, x: s.x, y: s.y, size: s.size, ...(s.side === "back" && { side: "back" as const }), ...(s.rotation ? { rotation: s.rotation } : {}) });
   }
-  return { title: c.title, wish: c.wish, name: c.name, images, stickers };
+  // cards saved before the stamp could be chosen all had the Santa one
+  const stamp = c.stamp === undefined ? "Santa" : c.stamp;
+  if (stamp !== null && (typeof stamp !== "string" || !STAMP_NAMES.has(stamp))) return "The stamp is unknown.";
+  return { title: c.title, wish: c.wish, name: c.name, images, stickers, stamp };
 }

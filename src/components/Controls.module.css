@@ -44,13 +44,34 @@
 }
 
 .controls {
+  --gap: var(--spacing-8);
   display: flex;
   align-items: center;
-  gap: var(--spacing-8);
+  gap: var(--gap);
   padding: var(--spacing-8);
   border-radius: var(--radius-10);
   background: var(--bg-white-0);
   box-shadow: inset 0 0 0 1px var(--stroke-soft-200), var(--regular-shadow-medium);
+}
+
+/* a toolbar button that folds away: its column shrinks to nothing, clipping it from the right, and takes the gap before it along */
+.collapse {
+  display: grid;
+  grid-template-columns: 1fr;
+  transition: grid-template-columns var(--duration-normal) var(--ease-out), margin-left var(--duration-normal) var(--ease-out), opacity var(--duration-normal) var(--ease-out);
+}
+
+/* the clip sits on a plain wrapper: the button's own padding wouldn't shrink below 20px */
+.collapse > div {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.collapse[data-collapsed] {
+  grid-template-columns: 0fr;
+  margin-left: calc(var(--gap) * -1);
+  opacity: 0;
 }
 
 /* sticker button stays pressed while the wheel is open */
@@ -157,7 +178,7 @@
 /* phones: Align UI's small (36px) buttons and a compact segmented control */
 @media (max-width: 640px) {
   .controls {
-    gap: var(--spacing-6);
+    --gap: var(--spacing-6);
     padding: var(--spacing-6);
   }
 
@@ -169,6 +190,20 @@
 
   .controls :global(.aui-btn[data-size="md"][data-icon-only]) {
     width: 36px;
+  }
+
+  /* Stickers and Stamps keep only their icons, so four buttons fit; the label stays for screen readers */
+  .controls .phoneIcon {
+    width: 36px;
+  }
+
+  .phoneIcon :global(.aui-btn__text) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 
   .sides {

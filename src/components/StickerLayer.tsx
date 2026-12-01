@@ -17,8 +17,8 @@ type Props = {
   onChange?: (stickers: PlacedSticker[]) => void;
   selected?: string | null;
   onSelect?: (id: string | null) => void;
-  /** Id of the sticker just added, which lands with a wobble. */
-  dropped?: string | null;
+  /** The sticker just added, which lands with a wobble: from the lean it had when dragged in, else a random one. */
+  dropped?: { id: string; tilt?: number } | null;
 };
 
 /** Resize handle corners as [x, y] directions: -1 is left/top, 1 is right/bottom. */
@@ -41,8 +41,8 @@ export function StickerLayer({ stickers, scale, layout, onChange, selected, onSe
 
   useGSAP(
     () => {
-      const img = dropped && layerRef.current?.querySelector(`[data-id="${dropped}"] img`);
-      if (img && !reducedMotion()) gsap.from(img, { scale: 1.25, rotate: gsap.utils.random(-12, 12), duration: 0.5, ease: "elastic.out(1, 0.5)" });
+      const img = dropped && layerRef.current?.querySelector(`[data-id="${dropped.id}"] img`);
+      if (img && !reducedMotion()) gsap.from(img, { scale: 1.25, rotate: dropped.tilt ?? gsap.utils.random(-12, 12), duration: 0.5, ease: "elastic.out(1, 0.5)" });
     },
     { dependencies: [dropped], scope: layerRef },
   );

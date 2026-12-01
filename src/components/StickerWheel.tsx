@@ -2,12 +2,26 @@
 
 import Image from "next/image";
 import { useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
-import { STICKER_PAGES, STICKERS } from "@/lib/stickers";
 import { gsap, reducedMotion, useGSAP } from "./motion";
 import styles from "./Controls.module.css";
 
-/** Place a sticker: at a screen point when dropped, or at the middle of the card when just clicked. */
-export type OnSticker = (index: number, at: { x: number; y: number } | null) => void;
+/** Place an item: at a screen point when dropped, or in its default place when just clicked.
+ * tilt is how far the dragged item was leaning (degrees) when let go, so its landing can swing on from there. */
+export type OnPick = (index: number, at: { x: number; y: number } | null, tilt?: number) => void;
+
+type Props = {
+  ref: RefObject<HTMLDivElement | null>;
+  /** On-screen size of the item being dragged, as it will land on the card. */
+  size: number;
+  items: { name: string; src: string }[];
+  /** Indexes into items, one list per page. */
+  pages: number[][];
+  /** "sticker" or "stamp", for labels. */
+  kind: string;
+  onPick: OnPick;
+  /** Follows a drag: the pointer while dragging, then null on release. */
+  onMove?: (at: { x: number; y: number } | null) => void;
+};
 
 // Wheel geometry (px): FigJam-style ring of slots around a centre button.
 const R_OUTER = 142;
@@ -17,6 +31,53 @@ const SIZE = 300;
 // GSAP folds the CSS translate/scale into an inline transform; hand them back so the slot hover scale works again
 const clearProps = "transform,translate,rotate,scale";
 
+/** Wind on a dragged item: it leans and tips back against its motion on a springy hinge, and flutters like paper the
+ * faster it goes. Once the pointer stops the wind drops away, so the item swings past upright and wobbles to rest. */
+function wind(el: HTMLElement) {
+  let vx = 0, vy = 0; // pointer velocity, px/s
+  let last: { x: number; y: number; t: number } | null = null;
+  let t = 0, prev = performance.now(), frame = 0;
+  // [angle, angular velocity] for the lean (in the screen's plane) and the 3D tips about each axis
+  const lean = [0, 0], tipX = [0, 0], tipY = [0, 0];
+  const spring = (s: number[], target: number, dt: number) => {
+    s[1] += ((target - s[0]) * 170 - s[1] * 11) * dt; // stiff and lightly damped: a couple of small overshoots before resting
+    s[0] += s[1] * dt;
+  };
+  const limit = (v: number, max: number) => Math.max(-max, Math.min(max, v));
+  const tick = (now: number) => {
+    const dt = Math.min(now - prev, 40) / 1000;
+    prev = now;
+    t += dt;
+    if (!last || now - last.t > 50) {
+      const fade = Math.exp(-dt * 25);
+      vx *= fade;
+      vy *= fade;
+    }
+    spring(lean, limit(-vx * 0.012, 16), dt); // the top trails behind
+    spring(tipY, limit(vx * 0.02, 28), dt); // the leading edge is pushed back
+    spring(tipX, limit(-vy * 0.02, 28), dt);
+    const flutter = Math.min(Math.hypot(vx, vy) / 1000, 1) * (Math.sin(t * 23) * 5 + Math.sin(t * 41) * 2.5);
+    el.style.transform = `perspective(500px) rotateX(${tipX[0] + flutter}deg) rotateY(${tipY[0]}deg) rotate(${lean[0]}deg)`;
+    frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+  return {
+    push(x: number, y: number, at: number) {
+      // smoothed, so one jumpy event doesn't jerk it
+      if (last && at > last.t) {
+        vx += ((x - last.x) / ((at - last.t) / 1000) - vx) * 0.35;
+        vy += ((y - last.y) / ((at - last.t) / 1000) - vy) * 0.35;
+      }
+      last = { x, y, t: at };
+    },
+    /** Stops the motion and returns the lean at that moment. */
+    stop() {
+      cancelAnimationFrame(frame);
+      return lean[0];
+    },
+  };
+}
+
 function sector(i: number, n: number) {
   const a0 = ((i - 0.5) / n) * 2 * Math.PI - Math.PI / 2;
   const a1 = ((i + 0.5) / n) * 2 * Math.PI - Math.PI / 2;
@@ -25,10 +86,10 @@ function sector(i: number, n: number) {
   return `M${pt(R_INNER, a0)} L${pt(R_OUTER, a0)} A${R_OUTER} ${R_OUTER} 0 ${large} 1 ${pt(R_OUTER, a1)} L${pt(R_INNER, a1)} A${R_INNER} ${R_INNER} 0 ${large} 0 ${pt(R_INNER, a0)}Z`;
 }
 
-/** Ring of stickers: click one to drop it in the middle of the card, or drag it onto the card. The centre button shows the next page. */
-export function StickerWheel({ ref, size, onSticker }: { ref: RefObject<HTMLDivElement | null>; size: number; onSticker: OnSticker }) {
+/** Ring of stickers or stamps: click one to place it, or drag it onto the card. The centre button shows the next page. */
+export function StickerWheel({ ref, size, items, pages, kind, onPick, onMove }: Props) {
   const [page, setPage] = useState(0);
-  const next = (page + 1) % STICKER_PAGES.length;
+  const next = (page + 1) % pages.length;
   const slotSel = `.${styles.slot}`;
 
   // Grows out of the toolbar button on open
@@ -52,29 +113,38 @@ export function StickerWheel({ ref, size, onSticker }: { ref: RefObject<HTMLDivE
     if (e.button !== 0) return;
     e.preventDefault();
     const start = { x: e.clientX, y: e.clientY };
+    // the wind is for mouse and pen; a finger gets a plain drag and drop
+    const windy = e.pointerType !== "touch" && !reducedMotion();
     let ghost: HTMLImageElement | null = null;
+    let air: ReturnType<typeof wind> | null = null;
     const move = (ev: PointerEvent) => {
       if (!ghost && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4) {
-        ghost = Object.assign(document.createElement("img"), { src: STICKERS[index].src, alt: "" });
+        ghost = Object.assign(document.createElement("img"), { src: items[index].src, alt: "" });
         ghost.className = styles.ghost;
         ghost.style.width = ghost.style.height = `${size}px`;
         document.body.append(ghost);
+        if (windy) air = wind(ghost);
       }
-      if (ghost) ghost.style.translate = `${ev.clientX - size / 2}px ${ev.clientY - size / 2}px`;
+      if (!ghost) return;
+      ghost.style.translate = `${ev.clientX - size / 2}px ${ev.clientY - size / 2}px`;
+      air?.push(ev.clientX, ev.clientY, ev.timeStamp);
+      onMove?.({ x: ev.clientX, y: ev.clientY });
     };
     const up = (ev: PointerEvent) => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
+      const tilt = air?.stop();
       if (ghost) ghost.remove();
-      onSticker(index, ghost ? { x: ev.clientX, y: ev.clientY } : null);
+      onMove?.(null);
+      onPick(index, ghost ? { x: ev.clientX, y: ev.clientY } : null, tilt);
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
   }
 
-  const slots = STICKER_PAGES[page];
+  const slots = pages[page];
   return (
-    <div ref={ref} className={styles.wheel} role="group" aria-label="Stickers">
+    <div ref={ref} className={styles.wheel} role="group" aria-label={`${kind[0].toUpperCase()}${kind.slice(1)}s`}>
       <svg className={styles.wheelBg} width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden>
         {slots.map((_, i) => (
           <path key={i} d={sector(i, slots.length)} />
@@ -89,17 +159,17 @@ export function StickerWheel({ ref, size, onSticker }: { ref: RefObject<HTMLDivE
             type="button"
             className={styles.slot}
             style={{ left: SIZE / 2 + r * Math.cos(a), top: SIZE / 2 + r * Math.sin(a) }}
-            aria-label={`Add ${STICKERS[index].name} sticker`}
+            aria-label={`Add ${items[index].name} ${kind}`}
             onPointerDown={(e) => startDrag(e, index)}
-            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSticker(index, null))}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onPick(index, null))}
           >
-            <Image src={STICKERS[index].src} alt="" width={52} height={52} draggable={false} />
+            <Image src={items[index].src} alt="" width={52} height={52} draggable={false} />
           </button>
         );
       })}
-      <button type="button" className={styles.centre} style={{ width: R_CENTRE * 2, height: R_CENTRE * 2 }} aria-label={`Show more stickers (page ${next + 1} of ${STICKER_PAGES.length})`} onClick={showNext}>
-        {STICKER_PAGES[next].slice(0, 4).map((index, i) => (
-          <Image key={index} src={STICKERS[index].src} alt="" width={30} height={30} draggable={false} className={styles.peek} data-i={i} />
+      <button type="button" className={styles.centre} style={{ width: R_CENTRE * 2, height: R_CENTRE * 2 }} aria-label={`Show more ${kind}s (page ${next + 1} of ${pages.length})`} onClick={showNext}>
+        {pages[next].slice(0, 4).map((index, i) => (
+          <Image key={index} src={items[index].src} alt="" width={30} height={30} draggable={false} className={styles.peek} data-i={i} />
         ))}
       </button>
     </div>

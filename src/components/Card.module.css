@@ -173,6 +173,58 @@
   pointer-events: none;
 }
 
+/* the stamp's spot while none is chosen: a dashed outline the stamp's size, like the drawer's empty photo tiles */
+.stampSlot {
+  display: grid;
+  place-items: center;
+  /* an SVG stroke, since a CSS dashed border can't round its dash ends or set the gap; round caps add 3px to each dash */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 122 122'%3E%3Crect x='1.5' y='1.5' width='119' height='119' rx='8' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-dasharray='5 16'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  color: rgb(255 255 255 / 0.85);
+  font: 400 28px/1 var(--font-hand), cursive;
+}
+
+/* a dragged stamp close enough to snap in: the spot brightens and swells a little */
+.stampSlot {
+  transition: scale var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
+}
+
+.stampSlot[data-near] {
+  scale: 1.08;
+  background-color: rgb(255 255 255 / 0.2);
+  border-radius: 8px;
+}
+
+/* the editor's placed stamp: selectable (blue outline, 1.5px on screen like a sticker's) with a remove button above it */
+.stampEdit {
+  outline: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.stampEdit img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.stampEdit:focus {
+  outline: calc(1.5px / var(--z, 1)) solid var(--primary-base);
+  outline-offset: 2px;
+}
+
+.stampRemove {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  translate: -50% 0;
+  transform-origin: 50% 100%;
+}
+
+.stampEdit:not(:focus-within) .stampRemove {
+  display: none;
+}
+
 /* "Peel to open" hint, kept to the bottom-right corner; it sits on the front, so it peels away too */
 .hintArrow {
   position: absolute;

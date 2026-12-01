@@ -1,15 +1,16 @@
 "use client";
 
-import { RiFunctionAddLine } from "@remixicon/react";
+import { RiEmojiStickerLine, RiMailLine } from "@remixicon/react";
 import { useEffect, useRef, useState } from "react";
 import { EMPTY_CARD, fromLayout, missingFields, parseCard, sideOf, type CardData, type FieldErrors } from "@/lib/card";
 import { loadDraft, saveDraft } from "@/lib/draft";
 import { rememberMine } from "@/lib/mine";
-import { STICKER_SIZE, STICKERS } from "@/lib/stickers";
+import { STAMP_PAGES, STAMP_SIZE, STAMP_SNAP, STAMPS, stampCentre } from "@/lib/stamps";
+import { STICKER_PAGES, STICKER_SIZE, STICKERS } from "@/lib/stickers";
 import { Card, useFitScale } from "./Card";
 import styles from "./Controls.module.css";
 import { EditDrawer } from "./EditDrawer";
-import { gsap, reducedMotion } from "./motion";
+import { gsap, reducedMotion, useGSAP } from "./motion";
 import { ShareDialog, type ShareState } from "./ShareDialog";
 import { StickerLayer } from "./StickerLayer";
 import { StickerWheel } from "./StickerWheel";
@@ -41,34 +42,37 @@ export function CardEditor() {
     setDrawerOpen(false);
   }
 
-  // Stickers
+  // Stickers and stamps each have a wheel above the toolbar; one is open at a time.
   const [selected, setSelected] = useState<string | null>(null);
-  const [dropped, setDropped] = useState<string | null>(null);
-  const [wheelOpen, setWheelOpen] = useState(false);
+  const [dropped, setDropped] = useState<{ id: string; tilt?: number } | null>(null);
+  const [wheel, setWheel] = useState<"stickers" | "stamps" | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const wheelRef = useRef<HTMLDivElement>(null);
-  function showWheel(open: boolean) {
-    const wheel = wheelRef.current;
-    if (open || !wheel || reducedMotion()) return setWheelOpen(open);
-    gsap.to(wheel, { scale: 0.6, opacity: 0, duration: 0.15, ease: "power2.in", overwrite: true, onComplete: () => setWheelOpen(false) });
+  function showWheel(open: "stickers" | "stamps" | null) {
+    const el = wheelRef.current;
+    if (open === "stamps") setRevealed(false); // stamps go on the message side
+    if (open || !el || reducedMotion()) return setWheel(open);
+    gsap.to(el, { scale: 0.6, opacity: 0, duration: 0.15, ease: "power2.in", overwrite: true, onComplete: () => setWheel(null) });
   }
+  // stamps only go on the message side, so their wheel closes when the photos show
+  if (revealed && wheel === "stamps") setWheel(null);
   // Close the wheel on a click outside it or Escape.
   useEffect(() => {
-    if (!wheelOpen) return;
-    const onDown = (e: PointerEvent) => !rootRef.current?.contains(e.target as Node) && showWheel(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && showWheel(false);
+    if (!wheel) return;
+    const onDown = (e: PointerEvent) => !rootRef.current?.contains(e.target as Node) && showWheel(null);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && showWheel(null);
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [wheelOpen]);
+  }, [wheel]);
 
   /** Drop a sticker under the pointer (only onto the card), or near the middle of the card when clicked.
    * It goes on the side being shown: the message, or the photos. */
-  function addSticker(index: number, at: { x: number; y: number } | null) {
-    showWheel(false);
+  function addSticker(index: number, at: { x: number; y: number } | null, tilt?: number) {
+    showWheel(null);
     const rect = stageRef.current!.getBoundingClientRect();
     if (at && (at.x < rect.left || at.x > rect.right || at.y < rect.top || at.y > rect.bottom)) return;
     const jitter = () => (at ? 0 : (Math.random() - 0.5) * 120);
@@ -78,8 +82,49 @@ export function CardEditor() {
     // placed in this layout's units, saved in landscape units like every sticker
     const placed = fromLayout({ id, sticker: STICKERS[index].name, x: x - STICKER_SIZE / 2, y: y - STICKER_SIZE / 2, size: STICKER_SIZE }, layout);
     setCard((c) => ({ ...c, stickers: [...c.stickers, { ...placed, ...(revealed && { side: "back" as const }) }] }));
-    setDropped(id);
+    setDropped({ id, tilt });
   }
+
+  // Stamps: dragged from their wheel to the spot in the cover's corner. Let go anywhere near it and it snaps in;
+  // further away it goes back. A click puts it straight in. A new stamp replaces the old one.
+  const [stampDrag, setStampDrag] = useState<"idle" | "near" | null>(null);
+  // how the last stamp arrived, for its landing animation: from where it was let go (card units from the spot), or a click
+  const [stampDrop, setStampDrop] = useState<{ n: number; dx: number; dy: number; hit: boolean; tilt?: number } | null>(null);
+  /** Screen point to card units from the stamp spot's centre. */
+  function fromSpot(at: { x: number; y: number }) {
+    const rect = stageRef.current!.getBoundingClientRect();
+    const c = stampCentre(layout);
+    return { dx: (at.x - rect.left) / scale - c.x, dy: (at.y - rect.top) / scale - c.y };
+  }
+  const nearSpot = (at: { x: number; y: number }) => {
+    const { dx, dy } = fromSpot(at);
+    return Math.hypot(dx, dy) <= STAMP_SNAP;
+  };
+  function addStamp(index: number, at: { x: number; y: number } | null, tilt?: number) {
+    showWheel(null);
+    const off = at ? fromSpot(at) : { dx: 0, dy: 0 };
+    const hit = !at || Math.hypot(off.dx, off.dy) <= STAMP_SNAP;
+    if (hit) setCard((c) => ({ ...c, stamp: STAMPS[index].name }));
+    setStampDrop((d) => ({ n: (d?.n ?? 0) + 1, ...off, hit, tilt }));
+  }
+  useGSAP(
+    () => {
+      if (!stampDrop || reducedMotion()) return;
+      const stage = stageRef.current;
+      if (!stampDrop.hit) {
+        // missed: nudge the spot (or the stamp already there) to show where it goes
+        const target = stage?.querySelector("[data-stamp-slot], [data-stamp]");
+        if (target) gsap.fromTo(target, { scale: 1.15 }, { scale: 1, duration: 0.6, ease: "elastic.out(1, 0.35)", clearProps: "scale" });
+        return;
+      }
+      const img = stage?.querySelector("[data-stamp] img");
+      if (!img) return;
+      // from where it was let go, still leaning as it was in the wind, into the spot
+      if (stampDrop.dx || stampDrop.dy) gsap.from(img, { x: stampDrop.dx, y: stampDrop.dy, rotate: stampDrop.tilt ?? gsap.utils.random(-8, 8), duration: 0.5, ease: "back.out(1.6)" });
+      else gsap.from(img, { scale: 1.25, rotate: gsap.utils.random(-10, 10), duration: 0.5, ease: "elastic.out(1, 0.5)" });
+    },
+    { dependencies: [stampDrop] },
+  );
 
   // Share: saves the card and shows its link. An unchanged card reuses the last link.
   const [sharing, setSharing] = useState(false);
@@ -148,6 +193,8 @@ export function CardEditor() {
         layout={layout}
         stageRef={stageRef}
         snapshotKey={selected}
+        stampSlot={stampDrag ?? (card.stamp ? undefined : "idle")}
+        onRemoveStamp={() => setCard((c) => ({ ...c, stamp: null }))}
         stickers={(side) => (
           <StickerLayer
             stickers={card.stickers.filter((s) => sideOf(s) === side)}
@@ -175,7 +222,19 @@ export function CardEditor() {
       </div>
 
       <div ref={rootRef} className={styles.root}>
-        {wheelOpen && <StickerWheel ref={wheelRef} size={STICKER_SIZE * scale} onSticker={addSticker} />}
+        {wheel === "stickers" && <StickerWheel key="stickers" ref={wheelRef} size={STICKER_SIZE * scale} items={STICKERS} pages={STICKER_PAGES} kind="sticker" onPick={addSticker} />}
+        {wheel === "stamps" && (
+          <StickerWheel
+            key="stamps"
+            ref={wheelRef}
+            size={STAMP_SIZE * scale}
+            items={STAMPS}
+            pages={STAMP_PAGES}
+            kind="stamp"
+            onPick={addStamp}
+            onMove={(at) => setStampDrag(at ? (nearSpot(at) ? "near" : "idle") : null)}
+          />
+        )}
         <div className={styles.controls}>
           <button type="button" className="aui-btn" data-type="primary" data-variant="filled" data-size="md" onClick={() => openDrawer()}>
             <span className="aui-btn__text label-sm">Edit Card</span>
@@ -185,16 +244,33 @@ export function CardEditor() {
           </button>
           <button
             type="button"
-            className="aui-btn"
+            className={`aui-btn ${styles.phoneIcon}`}
             data-type="neutral"
             data-variant="ghost"
             data-size="md"
-            aria-expanded={wheelOpen}
-            onClick={() => showWheel(!wheelOpen)}
+            aria-expanded={wheel === "stickers"}
+            onClick={() => showWheel(wheel === "stickers" ? null : "stickers")}
           >
-            <RiFunctionAddLine className="aui-icon" />
+            <RiEmojiStickerLine className="aui-icon" />
             <span className="aui-btn__text label-sm">Stickers</span>
           </button>
+          {/* on the photos side the Stamps button folds away, right edge first */}
+          <div className={styles.collapse} data-collapsed={revealed || undefined} inert={revealed}>
+            <div>
+              <button
+                type="button"
+                className={`aui-btn ${styles.phoneIcon}`}
+                data-type="neutral"
+                data-variant="ghost"
+                data-size="md"
+                aria-expanded={wheel === "stamps"}
+                onClick={() => showWheel(wheel === "stamps" ? null : "stamps")}
+              >
+                <RiMailLine className="aui-icon" />
+                <span className="aui-btn__text label-sm">Stamps</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
