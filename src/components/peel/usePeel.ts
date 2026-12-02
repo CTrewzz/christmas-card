@@ -12,9 +12,9 @@ export type PeelPhase = "closed" | "peeling" | "open";
 /** Padding around the card in the front snapshot, so its scalloped shadow and edge stickers are included (card units). */
 export const PEEL_PAD = 16;
 /** A drag has to start this close to the card's edge (card units), like grabbing the paper. */
-const EDGE_BAND = 64;
-/** Let go past this much of the card peeled and it stays open; less springs back. */
-const OPEN_AT = 0.4;
+const EDGE_BAND = 110;
+/** Let go past this much of the card peeled and it stays open; less springs back. Low, so a short tug opens it. */
+const OPEN_AT = 0.15;
 /** Largest roll radius (card units): a soft, wide curl like the reference. */
 const R_MAX = 42;
 /** Longest side of the front snapshot, in pixels. A full Retina-size copy (3000+ px) costs over 100 MB of GPU memory
@@ -25,6 +25,35 @@ const TIME = { follow: 0.28, springBack: 0.8, releaseOpen: 0.9, open: 1.3, close
 const corners = ({ w, h }: Layout) => [[0, 0], [w, 0], [0, h], [w, h]] as const;
 /** Click or button: peel from the bottom-right corner, where the cover's arrow points, toward the top left. */
 const auto = ({ w, h }: Layout) => ({ o: { x: w - 4, y: h - 4 }, n: { x: 0.78, y: 0.63 } });
+
+/** modern-screenshot embeds every face of a font family the card uses, whatever its unicode-range: ~640 KB of base64
+ * (Greek, Vietnamese, Latin Extended…) that made each snapshot freeze the page. This marks the faces none of the front's
+ * characters fall in as already embedded, as an empty rule, so only the ones the text needs are fetched and inlined. */
+function skipUnusedFonts(context: Context, front: HTMLElement) {
+  // placeholders are drawn from data-placeholder by CSS, so they aren't in textContent
+  const text = front.textContent + [...front.querySelectorAll("[data-placeholder]")].map((el) => el.getAttribute("data-placeholder")).join("");
+  const codes = [...new Set(text)].map((c) => c.codePointAt(0)!);
+  const covers = (range: string) =>
+    range.split(",").some((r) => {
+      const [a, b = a] = r.trim().slice(2).split("-").map((h) => parseInt(h, 16));
+      return codes.some((c) => c >= a && c <= b);
+    });
+  for (const sheet of document.styleSheets) {
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue; // a cross-origin sheet
+    }
+    for (const rule of rules) {
+      if (!(rule instanceof CSSFontFaceRule)) continue;
+      const range = rule.style.getPropertyValue("unicode-range");
+      // " ", not "": the library skips fetching only when the cached text is truthy
+      if (range && !covers(range)) context.fontCssTexts.set(rule.cssText, " ");
+      else if (context.fontCssTexts.get(rule.cssText) === " ") context.fontCssTexts.delete(rule.cssText); // now needed: fetch it
+    }
+  }
+}
 
 type Vec = { x: number; y: number };
 type Pull = { o: Vec; n: Vec; d: number };
@@ -115,7 +144,7 @@ export function usePeel({ open, onOpenChange, enabled, scale, size, stageRef, fr
           height: size.h + 2 * PEEL_PAD,
           scale: px,
           backgroundColor: null,
-          style: { visibility: "visible" },
+          style: { opacity: "1" }, // the front is see-through while the photos show (Card.module.css)
           filter: (node) => !(node instanceof Element && node.hasAttribute("data-peel-ignore")),
           timeout: 4000, // an image that never loads must not hold the peel for the default 30s
           autoDestruct: false,
@@ -135,7 +164,11 @@ export function usePeel({ open, onOpenChange, enabled, scale, size, stageRef, fr
       const front = frontRef.current;
       const renderer = getCurl();
       if (!front || !renderer || !scale) return false;
-      const run = queue.current.then(async () => domToCanvas(await captureContext(front)));
+      const run = queue.current.then(async () => {
+        const context = await captureContext(front);
+        skipUnusedFonts(context, front);
+        return domToCanvas(context);
+      });
       queue.current = run.catch(() => {});
       const canvas = await run;
       // a capture that came back empty (the card's middle should be solid paper) must not replace a good one
@@ -249,14 +282,18 @@ export function usePeel({ open, onOpenChange, enabled, scale, size, stageRef, fr
     const rect = stageRef.current!.getBoundingClientRect();
     return { x: (e.clientX - rect.left) / scale, y: (e.clientY - rect.top) / scale };
   }
-  const nearEdge = (p: Vec) => Math.min(p.x, p.y, size.w - p.x, size.h - p.y) < EDGE_BAND;
+  /** Near the edge, and not on the card's text, which a drag selects instead. */
+  const canGrab = (e: PointerEvent) => {
+    const p = toCard(e);
+    return Math.min(p.x, p.y, size.w - p.x, size.h - p.y) < EDGE_BAND && !(e.target as Element).closest?.("[contenteditable]");
+  };
 
   const handlers = {
     onPointerDown(e: PointerEvent<HTMLDivElement>) {
       suppressClick.current = false; // a new press: forget a drag that ended without a click
       if (!enabled || phase !== "closed" || e.button !== 0 || !getCurl()) return;
+      if (!canGrab(e)) return;
       const p = toCard(e);
-      if (!nearEdge(p)) return;
       drag.current = { start: { x: e.clientX, y: e.clientY }, grab: grabAt(p, size), cur: { ...p }, live: false, ready: false };
       try {
         e.currentTarget.setPointerCapture(e.pointerId); // keep the drag when the pointer leaves the card
@@ -267,7 +304,7 @@ export function usePeel({ open, onOpenChange, enabled, scale, size, stageRef, fr
       const g = drag.current;
       if (!g) {
         // grab cursor along the edge, where a drag peels the paper
-        e.currentTarget.style.cursor = enabled && phase === "closed" && getCurl() && nearEdge(toCard(e)) ? "grab" : "";
+        e.currentTarget.style.cursor = enabled && phase === "closed" && getCurl() && canGrab(e) ? "grab" : "";
         return;
       }
       if (!g.live) {
@@ -300,7 +337,8 @@ export function usePeel({ open, onOpenChange, enabled, scale, size, stageRef, fr
       g.follow?.kill();
       pull.current = pullTo(g.grab, g.cur);
       suppressClick.current = true;
-      const opened = peeled(pull.current, size) > OPEN_AT;
+      // decide on where the pointer let go, not the lagging flap, so a quick flick counts in full (a cancel has no position)
+      const opened = peeled(e.type === "pointercancel" ? pull.current : pullTo(g.grab, toCard(e)), size) > OPEN_AT;
       if (opened) animate(fullPull(pull.current, size), { duration: TIME.releaseOpen, ease: "power2.out", opened: true });
       else animate(0, { duration: TIME.springBack, ease: "power3.out", opened: false });
       if (opened !== open) onOpenChange?.(opened);

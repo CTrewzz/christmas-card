@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { sideOf, type CardData } from "@/lib/card";
 import { isMine } from "@/lib/mine";
 import { Card, useFitScale } from "./Card";
@@ -16,7 +16,13 @@ const noSubscribe = () => () => {};
 export function SharedCard({ id, card }: { id: string; card: CardData }) {
   const { scale, layout } = useFitScale();
   const t = useText();
-  const hasPhotos = card.images.some(Boolean);
+  // empty frames are only there for the sender to fill: the recipient gets the photos alone, laid out for how many there are
+  // (memoised: a new card object would retake the peel's snapshot on every render)
+  const shown = useMemo(() => {
+    const images = card.images.slice(0, card.frames).filter((p) => p !== null);
+    return { ...card, images, frames: images.length };
+  }, [card]);
+  const hasPhotos = shown.frames > 0;
   const [revealed, setRevealed] = useState(false);
   // a card with no photos can't be opened, so its invitation shows from the start
   const [invited, setInvited] = useState(!hasPhotos);
@@ -30,7 +36,7 @@ export function SharedCard({ id, card }: { id: string; card: CardData }) {
   return (
     <>
       <Card
-        card={card}
+        card={shown}
         open={revealed}
         onOpenChange={onOpenChange}
         peelable={hasPhotos}

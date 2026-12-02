@@ -3,7 +3,7 @@
 import { RiAddLine, RiCloseLine, RiCropLine, RiDeleteBinLine, RiErrorWarningFill, RiImageEditLine, RiInformationFill, RiLoader2Fill, RiRefreshLine } from "@remixicon/react";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { IMAGE_TYPES, LIMITS, type Crop, type Photo } from "@/lib/card";
-import { PhotoView } from "./Card";
+import { frameLayout, PhotoView } from "./Card";
 import { CropDialog } from "./CropDialog";
 import styles from "./ImageUploads.module.css";
 import { useText } from "./TextProvider";
@@ -19,6 +19,9 @@ type Images = (Photo | null)[];
 
 type Props = {
   images: Images;
+  /** How many frames the card has; the picker above the tiles changes it, and only that many tiles show. */
+  frames: number;
+  onFrames: (frames: number) => void;
   /** Functional update, so uploads finishing one by one never overwrite each other or text typed meanwhile. */
   onImages: (update: (images: Images) => Images) => void;
   /** Bumped each time the drawer opens, to clear the last visit's failed uploads. */
@@ -51,7 +54,7 @@ export async function toDataUrl(blob: Blob): Promise<string> {
 }
 
 /** The drawer's Images field: one tile per photo frame on the card (3 × 2), each uploaded, cropped, replaced or removed on its own. */
-export function ImageUploads({ images, onImages, session }: Props) {
+export function ImageUploads({ images, frames, onImages, onFrames, session }: Props) {
   const t = useText();
   const [pending, setPending] = useState<Record<number, Upload>>({});
   const [notice, setNotice] = useState<string | null>(null);
@@ -115,16 +118,40 @@ export function ImageUploads({ images, onImages, session }: Props) {
     onDrop: (e: DragEvent) => (e.preventDefault(), setDragOver(null), addFile(i, e.dataTransfer.files[0])),
   });
 
-  const filled = images.filter(Boolean).length;
+  const filled = images.slice(0, frames).filter(Boolean).length;
   const croppingPhoto = cropping === null ? null : (images[cropping] ?? null);
 
   return (
+    <>
+    <div className="aui-field">
+      <span className="aui-label label-sm" id="layout-label">
+        {t.layout}
+      </span>
+      {/* one mini card per frame count, drawn from the card's own layout */}
+      <div className={styles.layouts} role="radiogroup" aria-labelledby="layout-label">
+        {Array.from({ length: LIMITS.images }, (_, i) => i + 1).map((n) => (
+          <label key={n} className={styles.layout} title={t.frameCount(n)}>
+            <input type="radio" name="frames" className="aui-sr" checked={frames === n} onChange={() => onFrames(n)} aria-label={t.frameCount(n)} />
+            <svg viewBox="0 0 1177 773" aria-hidden>
+              <rect x="36" y="36" width="1105" height="701" rx="24" />
+              {frameLayout(n, false).map((f, j) => (
+                <rect key={j} x={f.left} y={f.top} width={f.size} height={f.size} rx={f.size * 0.08} />
+              ))}
+            </svg>
+            <span className="label-xs">{n}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+
+    {/* the tiles follow the layout, so there are none until one is picked */}
+    {frames > 0 && (
     <div className="aui-field">
       <span className="aui-label label-sm" id="images-label">
         {t.images}
       </span>
       <ul className={styles.grid} aria-labelledby="images-label" aria-describedby="images-hint">
-        {Array.from({ length: LIMITS.images }, (_, i) => {
+        {Array.from({ length: frames }, (_, i) => {
           const photo = images[i];
           const u = pending[i];
           const label = t.photo(i + 1);
@@ -185,7 +212,7 @@ export function ImageUploads({ images, onImages, session }: Props) {
 
       <p id="images-hint" className="aui-hint paragraph-xs" data-state={notice ? "error" : undefined} role={notice ? "alert" : undefined} style={{ margin: 0 }}>
         {notice ? <RiErrorWarningFill className="aui-icon" /> : <RiInformationFill className="aui-icon" />}
-        {notice ?? t.imagesHint(filled, LIMITS.images, MAX_MB)}
+        {notice ?? t.imagesHint(filled, frames, MAX_MB)}
       </p>
 
       <CropDialog
@@ -198,5 +225,7 @@ export function ImageUploads({ images, onImages, session }: Props) {
         onClose={() => setCropping(null)}
       />
     </div>
+    )}
+    </>
   );
 }

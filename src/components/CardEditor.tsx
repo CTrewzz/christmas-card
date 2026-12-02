@@ -1,12 +1,12 @@
 "use client";
 
 import { RiEmojiStickerLine, RiMailLine, RiRestartLine, RiShareForwardLine } from "@remixicon/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { EMPTY_CARD, fromLayout, IMAGE_TYPES, LIMITS, missingFields, parseCard, sideOf, type CardData, type FieldErrors } from "@/lib/card";
 import { loadDraft, saveDraft } from "@/lib/draft";
 import { rememberMine } from "@/lib/mine";
-import { STAMP_PAGES, STAMP_SIZE, STAMP_SNAP, STAMPS, stampCentre } from "@/lib/stamps";
-import { STICKER_PAGES, STICKER_SIZE, STICKERS } from "@/lib/stickers";
+import { STAMP_ART, STAMP_PAGES, STAMP_SIZE, STAMP_SNAP, STAMPS, stampCentre } from "@/lib/stamps";
+import { STICKER_ART, STICKER_PAGES, STICKER_SIZE, STICKERS } from "@/lib/stickers";
 import { Card, useFitScale } from "./Card";
 import styles from "./Controls.module.css";
 import { CropDialog } from "./CropDialog";
@@ -14,8 +14,9 @@ import { EditDrawer } from "./EditDrawer";
 import { setAt, toDataUrl } from "./ImageUploads";
 import { gsap, reducedMotion, useGSAP } from "./motion";
 import { ShareDialog, type ShareState } from "./ShareDialog";
+import { StartOverDialog } from "./StartOverDialog";
 import { StickerLayer } from "./StickerLayer";
-import { StickerWheel } from "./StickerWheel";
+import { preloadWheel, StickerWheel } from "./StickerWheel";
 import { useText } from "./TextProvider";
 
 /** The sender's screen: an empty card to fill in with the drawer, decorate with stickers and share as a link. */
@@ -154,7 +155,8 @@ export function CardEditor() {
   async function shareCard() {
     const missing = missingFields(card);
     if (Object.keys(missing).length) return openDrawer(missing);
-    const json = JSON.stringify(card);
+    // photos in frames the chosen layout no longer has stay in the draft (switching back restores them) but aren't shared
+    const json = JSON.stringify({ ...card, images: card.images.slice(0, card.frames) });
     if (lastShared.current?.json === json) return setShare({ status: "done", url: lastShared.current.url });
     setSharing(true);
     try {
@@ -175,6 +177,8 @@ export function CardEditor() {
   /** Blank card, message side up. The autosave below then keeps the blank one. */
   const [confirmingStartOver, setConfirmingStartOver] = useState(false);
   function startOver() {
+    setConfirmingStartOver(false);
+    setDrawerOpen(false); // when asked from the drawer: show the blank card
     setCard(EMPTY_CARD);
     setRevealed(false);
     setSelected(null);
@@ -220,6 +224,8 @@ export function CardEditor() {
         onRemoveStamp={() => setCard((c) => ({ ...c, stamp: null }))}
         onEdit={(field, value) => onChange({ ...card, [field]: value })}
         onAddPhoto={addPhoto}
+        onPickLayout={(frames) => setCard((c) => ({ ...c, frames }))}
+        onRemovePhoto={(i) => setCard((c) => ({ ...c, images: setAt(c.images, i, null) }))}
         uploads={uploads}
         stickers={(side) => (
           <StickerLayer
@@ -245,12 +251,13 @@ export function CardEditor() {
       </div>
 
       <div ref={rootRef} className={styles.root}>
-        {wheel === "stickers" && <StickerWheel key="stickers" ref={wheelRef} size={STICKER_SIZE * scale} items={STICKERS} pages={STICKER_PAGES} kind="sticker" onPick={addSticker} />}
+        {wheel === "stickers" && <StickerWheel key="stickers" ref={wheelRef} size={STICKER_SIZE * scale} artWidth={STICKER_ART} items={STICKERS} pages={STICKER_PAGES} kind="sticker" onPick={addSticker} />}
         {wheel === "stamps" && (
           <StickerWheel
             key="stamps"
             ref={wheelRef}
             size={STAMP_SIZE * scale}
+            artWidth={STAMP_ART}
             items={STAMPS}
             pages={STAMP_PAGES}
             kind="stamp"
@@ -258,67 +265,56 @@ export function CardEditor() {
             onMove={(at) => setStampDrag(at ? (nearSpot(at) ? "near" : "idle") : null)}
           />
         )}
-        <div className={styles.bar}>
-          <div className={styles.controls}>
-            <button type="button" className="aui-btn" data-type="neutral" data-variant="stroke" data-size="md" onClick={() => openDrawer()}>
-              <span className="aui-btn__text label-sm">{t.editCard}</span>
-            </button>
-            <button
-              type="button"
-              className={`aui-btn ${styles.phoneIcon}`}
-              data-type="neutral"
-              data-variant="ghost"
-              data-size="md"
-              aria-expanded={wheel === "stickers"}
-              onClick={() => showWheel(wheel === "stickers" ? null : "stickers")}
-            >
-              <RiEmojiStickerLine className="aui-icon" />
-              <span className="aui-btn__text label-sm">{t.stickers}</span>
-            </button>
-            {/* on the photos side the Stamps button folds away, right edge first */}
-            <div className={styles.collapse} data-collapsed={revealed || undefined} inert={revealed}>
-              <div>
-                <button
-                  type="button"
-                  className={`aui-btn ${styles.phoneIcon}`}
-                  data-type="neutral"
-                  data-variant="ghost"
-                  data-size="md"
-                  aria-expanded={wheel === "stamps"}
-                  onClick={() => showWheel(wheel === "stamps" ? null : "stamps")}
-                >
-                  <RiMailLine className="aui-icon" />
-                  <span className="aui-btn__text label-sm">{t.stamps}</span>
-                </button>
-              </div>
+        <div className={styles.controls}>
+          <button type="button" className="aui-btn" data-type="neutral" data-variant="stroke" data-size="md" onClick={() => openDrawer()}>
+            <span className="aui-btn__text label-sm">{t.editCard}</span>
+          </button>
+          <button
+            type="button"
+            className={`aui-btn ${styles.iconOnly}`}
+            data-type="neutral"
+            data-variant="ghost"
+            data-size="md"
+            aria-expanded={wheel === "stickers"}
+            onPointerEnter={() => preloadWheel(STICKERS, STICKER_PAGES)}
+            onFocus={() => preloadWheel(STICKERS, STICKER_PAGES)}
+            onClick={() => showWheel(wheel === "stickers" ? null : "stickers")}
+          >
+            <RiEmojiStickerLine className="aui-icon" />
+            <span className="aui-btn__text label-sm">{t.stickers}</span>
+          </button>
+          {/* on the photos side the Stamps button folds away, right edge first */}
+          <div className={styles.collapse} data-collapsed={revealed || undefined} inert={revealed}>
+            <div>
+              <button
+                type="button"
+                className={`aui-btn ${styles.iconOnly}`}
+                data-type="neutral"
+                data-variant="ghost"
+                data-size="md"
+                aria-expanded={wheel === "stamps"}
+                onPointerEnter={() => preloadWheel(STAMPS, STAMP_PAGES)}
+                onFocus={() => preloadWheel(STAMPS, STAMP_PAGES)}
+                onClick={() => showWheel(wheel === "stamps" ? null : "stamps")}
+              >
+                <RiMailLine className="aui-icon" />
+                <span className="aui-btn__text label-sm">{t.stamps}</span>
+              </button>
             </div>
           </div>
-          {/* sharing is the card's last step, so it stands apart from the editing tools */}
-          <div className={styles.controls}>
-            <button type="button" className="aui-btn" data-type="primary" data-variant="filled" data-size="md" onClick={shareCard} disabled={sharing} aria-busy={sharing}>
-              <RiShareForwardLine className="aui-icon" />
-              <span className="aui-btn__text label-sm">{sharing ? t.sharing : t.shareCard}</span>
-            </button>
-            {/* asks once ("Clear Everything?") before clearing, like the drawer's Start Over */}
-            <button
-              type="button"
-              className={`aui-btn ${styles.phoneIcon}`}
-              data-type={confirmingStartOver ? "error" : "neutral"}
-              data-variant={confirmingStartOver ? "filled" : "ghost"}
-              data-size="md"
-              onClick={() => {
-                if (!confirmingStartOver) return setConfirmingStartOver(true);
-                setConfirmingStartOver(false);
-                startOver();
-              }}
-              onBlur={() => setConfirmingStartOver(false)}
-            >
-              <RiRestartLine className="aui-icon" />
-              <span className="aui-btn__text label-sm" aria-live="polite">
-                {confirmingStartOver ? t.clearEverything : t.startOver}
-              </span>
-            </button>
-          </div>
+        </div>
+
+        {/* sharing is the card's last step, so it stands apart from the editing tools: top right, or under the tools on phones */}
+        <div className={styles.actions} style={{ "--card-w": `${layout.w * scale}px` } as CSSProperties}>
+          <button type="button" className="aui-btn" data-type="primary" data-variant="filled" data-size="md" onClick={shareCard} disabled={sharing} aria-busy={sharing}>
+            <RiShareForwardLine className="aui-icon" />
+            <span className="aui-btn__text label-sm">{sharing ? t.sharing : t.shareCard}</span>
+          </button>
+          {/* asks in a modal before clearing, like the drawer's Start Over */}
+          <button type="button" className={`aui-btn ${styles.corner}`} data-type="neutral" data-variant="stroke" data-size="md" data-icon-only title={t.startOver} onClick={() => setConfirmingStartOver(true)}>
+            <RiRestartLine className="aui-icon" />
+            <span className="aui-btn__text label-sm">{t.startOver}</span>
+          </button>
         </div>
       </div>
 
@@ -329,7 +325,7 @@ export function CardEditor() {
         onChange={onChange}
         onImages={(update) => setCard((c) => ({ ...c, images: update(c.images) }))}
         onSave={save}
-        onStartOver={startOver}
+        onStartOver={() => setConfirmingStartOver(true)}
         onCancel={() => {
           setCard(beforeEdit.current);
           setDrawerOpen(false);
@@ -348,6 +344,7 @@ export function CardEditor() {
         }}
         onClose={() => setCropping(null)}
       />
+      <StartOverDialog open={confirmingStartOver} onConfirm={startOver} onClose={() => setConfirmingStartOver(false)} />
       <ShareDialog state={share} onClose={() => setShare({ status: "closed" })}
         onRetry={shareCard}
         onNewCard={() => {

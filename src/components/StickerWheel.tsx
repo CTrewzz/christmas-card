@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import { useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { gsap, reducedMotion, useGSAP } from "./motion";
 import styles from "./Controls.module.css";
@@ -14,6 +14,8 @@ type Props = {
   ref: RefObject<HTMLDivElement | null>;
   /** On-screen size of the item being dragged, as it will land on the card. */
   size: number;
+  /** next/image width the item is drawn at on the card; the drag ghost loads that same file. */
+  artWidth: number;
   items: { name: string; src: string }[];
   /** Indexes into items, one list per page. */
   pages: number[][];
@@ -29,6 +31,8 @@ const R_OUTER = 142;
 const R_INNER = 58;
 const R_CENTRE = 50;
 const SIZE = 300;
+/** Slot image width. */
+const SLOT = 52;
 // GSAP folds the CSS translate/scale into an inline transform; hand them back so the slot hover scale works again
 const clearProps = "transform,translate,rotate,scale";
 
@@ -79,6 +83,15 @@ function wind(el: HTMLElement) {
   };
 }
 
+/** An <img> for an optimized image at a next/image width; it starts loading at once, even before it's on the page. */
+function load(src: string, width: number) {
+  const { srcSet, src: fallback } = getImageProps({ src, alt: "", width, height: width }).props;
+  return Object.assign(document.createElement("img"), { srcset: srcSet ?? "", src: fallback, alt: "" });
+}
+
+/** Starts loading a wheel's first page as its button is hovered or pressed, so the slots don't pop in empty. */
+export const preloadWheel = (items: { src: string }[], pages: number[][]) => pages[0].forEach((i) => load(items[i].src, SLOT));
+
 function sector(i: number, n: number) {
   const a0 = ((i - 0.5) / n) * 2 * Math.PI - Math.PI / 2;
   const a1 = ((i + 0.5) / n) * 2 * Math.PI - Math.PI / 2;
@@ -88,7 +101,7 @@ function sector(i: number, n: number) {
 }
 
 /** Ring of stickers or stamps: click one to place it, or drag it onto the card. The centre button shows the next page. */
-export function StickerWheel({ ref, size, items, pages, kind, onPick, onMove }: Props) {
+export function StickerWheel({ ref, size, artWidth, items, pages, kind, onPick, onMove }: Props) {
   const [page, setPage] = useState(0);
   const next = (page + 1) % pages.length;
   const labels = useText().wheel[kind];
@@ -117,11 +130,13 @@ export function StickerWheel({ ref, size, items, pages, kind, onPick, onMove }: 
     const start = { x: e.clientX, y: e.clientY };
     // the wind is for mouse and pen; a finger gets a plain drag and drop
     const windy = e.pointerType !== "touch" && !reducedMotion();
+    // loading from the press, so it's there once the drag starts; the dropped item then reuses it
+    const img = load(items[index].src, artWidth);
     let ghost: HTMLImageElement | null = null;
     let air: ReturnType<typeof wind> | null = null;
     const move = (ev: PointerEvent) => {
       if (!ghost && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4) {
-        ghost = Object.assign(document.createElement("img"), { src: items[index].src, alt: "" });
+        ghost = img;
         ghost.className = styles.ghost;
         ghost.style.width = ghost.style.height = `${size}px`;
         document.body.append(ghost);
@@ -165,7 +180,7 @@ export function StickerWheel({ ref, size, items, pages, kind, onPick, onMove }: 
             onPointerDown={(e) => startDrag(e, index)}
             onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onPick(index, null))}
           >
-            <Image src={items[index].src} alt="" width={52} height={52} draggable={false} />
+            <Image src={items[index].src} alt="" width={SLOT} height={SLOT} draggable={false} />
           </button>
         );
       })}

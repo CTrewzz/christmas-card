@@ -16,6 +16,8 @@
   top: 0;
   transform-origin: 0 0;
   user-select: none;
+  /* touch drags peel the card: otherwise the browser takes them for zoom or pull-to-refresh and cancels the peel after a few pixels */
+  touch-action: none;
 }
 
 /* the SVG carries Figma's shadows, which reach 6px left and 2px up past the card */
@@ -65,9 +67,15 @@
 
 /* no fade: while peeling, the WebGL canvas draws the front in exactly the same place */
 .back[data-hidden],
-.front[data-hidden],
 .curl[data-hidden] {
   visibility: hidden;
+}
+
+/* opacity, not visibility, which every child inherits: the peel's snapshot of the hidden front came back blank.
+   It's also inert while hidden (Card.tsx), so it can't be clicked or tabbed into. */
+.front[data-hidden] {
+  opacity: 0;
+  pointer-events: none; /* clicks reach the photos under it */
 }
 
 /* covers the window, so the flap can swing past the card's edges */
@@ -120,13 +128,11 @@
 }
 
 /* scalloped photo frames; the SVGs carry Figma's shadows past the 232px shape.
-   Drawn at Figma's 232px and scaled up to 280px, since the panel has room for them */
+   Drawn at Figma's 232px, then scaled to the layout's frame size and tilted a little (both inline, about the centre) */
 .slot {
   position: absolute;
   width: 232px;
   height: 232px;
-  scale: calc(280 / 232);
-  transform-origin: 0 0;
 }
 
 .slot::before {
@@ -161,6 +167,95 @@
   inset: 0;
   background: url("/card/frame-border.svg") center / 100% 100% no-repeat;
   pointer-events: none;
+}
+
+/* the editor's remove button, in a filled frame's top-right corner; with a mouse it shows on hover, on touch screens always */
+.photoRemove {
+  position: absolute;
+  z-index: 1; /* over the frame's border */
+  top: 16px;
+  right: 16px;
+  transform-origin: 100% 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .slot:not(:hover, :focus-within) .photoRemove {
+    opacity: 0;
+  }
+}
+
+/* the editor's first look at the photo side: a dotted area, 47 in from the panel, offering the six layouts */
+.layoutPick {
+  position: absolute;
+  inset: 83px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 28px;
+  border: 4px dotted rgb(255 255 255 / 0.5);
+  border-radius: 32px;
+  color: #fff;
+}
+
+/* type is Align UI's (title-h4, label-sm, paragraph-md), set in the markup */
+.layoutPickTitle,
+.layoutPickHint {
+  margin: 0;
+}
+
+.layoutPickHint {
+  color: rgb(255 255 255 / 0.7);
+}
+
+.layoutOptions {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 20px;
+}
+
+.layoutOption {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 18px;
+  border: 3px dotted rgb(255 255 255 / 0.4);
+  border-radius: 20px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
+}
+
+.layoutOption:hover {
+  border-color: rgb(255 255 255 / 0.85);
+  background: rgb(255 255 255 / 0.06);
+}
+
+.layoutOption:focus-visible {
+  outline: 4px solid var(--primary-base);
+}
+
+.layoutOption svg {
+  width: 200px;
+  /* muted, so the frames read as a sketch of the layout rather than the real white frames */
+  fill: rgb(255 255 255 / 0.55);
+  transition: fill var(--duration-fast) var(--ease-out);
+}
+
+.layoutOption:hover svg {
+  fill: rgb(255 255 255 / 0.8);
+}
+
+/* portrait (phones): 2 × 3, with taller mini cards, so narrower */
+.layoutPick[data-portrait] .layoutOptions {
+  /* the two columns share most of the dotted area's 599 width, rather than hugging the mini cards */
+  width: 520px;
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.layoutPick[data-portrait] .layoutOption svg {
+  width: 120px;
 }
 
 /* Figma Cover "PostStamp": 122px square at x 982, y 73.5 on the 1177 card, kept to the top-right corner */
@@ -284,17 +379,20 @@
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 4px;
+  /* the same size in every layout: undoes the frame's own scale (--frame, set inline) */
+  gap: calc(6px / var(--frame, 1));
   /* the photos panel's green, on the white empty frame */
   color: rgb(12 44 40 / 0.45);
-  font: 400 20px/1 var(--font-hand), cursive;
+  /* Inter, like the drawer's photo tiles (label-sm) */
+  font: 500 calc(14px / var(--frame, 1)) / 1.43 var(--font-inter), sans-serif;
+  letter-spacing: -0.006em;
   cursor: pointer;
   transition: color var(--duration-fast) var(--ease-out);
 }
 
 .addPhoto svg {
-  width: 24px;
-  height: 24px;
+  width: calc(20px / var(--frame, 1));
+  height: calc(20px / var(--frame, 1));
 }
 
 .addPhoto:hover,

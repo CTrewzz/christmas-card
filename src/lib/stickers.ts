@@ -52,3 +52,5 @@ export const STICKER_PAGES = [0, 8, 15, 22, 29, 36].map((start, i, all) => STICK
 export const STICKER_SIZE = 96;
 export const STICKER_MIN = 48;
 export const STICKER_MAX = 192;
+/** next/image width a placed sticker is loaded at. The drag ghost loads the same file, so a dropped sticker shows at once. */
+export const STICKER_ART = 240;

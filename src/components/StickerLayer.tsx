@@ -4,7 +4,7 @@ import { RiClockwiseLine, RiCloseLine } from "@remixicon/react";
 import Image from "next/image";
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { fromLayout, toLayout, type Layout, type PlacedSticker } from "@/lib/card";
-import { STICKER_MAX, STICKER_MIN, STICKERS } from "@/lib/stickers";
+import { STICKER_ART, STICKER_MAX, STICKER_MIN, STICKERS } from "@/lib/stickers";
 import { gsap, reducedMotion, useGSAP } from "./motion";
 import styles from "./StickerLayer.module.css";
 import { useText } from "./TextProvider";
@@ -139,7 +139,7 @@ export function StickerLayer({ stickers, scale, layout, onChange, selected, onSe
               ...dragHandlers(saved),
             })}
           >
-            <Image src={art(s.sticker)} alt={editable ? "" : t.sticker(s.sticker)} width={240} height={240} loading="eager" draggable={false} />
+            <Image src={art(s.sticker)} alt={editable ? "" : t.sticker(s.sticker)} width={STICKER_ART} height={STICKER_ART} loading="eager" draggable={false} />
             {isSelected && (
               <>
                 {CORNERS.map(([sx, sy]) => (

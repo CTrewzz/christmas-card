@@ -17,6 +17,8 @@ export const stampSrc = (name: string) => STAMPS.find((s) => s.name === name)?.s
 
 /** Figma Cover "PostStamp": 122 units square, 73 from the right and 73.5 from the top (Card.module.css .stamp). */
 export const STAMP_SIZE = 122;
+/** next/image width the stamp is loaded at: sharp at the card's largest scale on a Retina screen. The drag ghost loads the same file. */
+export const STAMP_ART = 160;
 export const stampCentre = ({ w }: Layout) => ({ x: w - 73 - STAMP_SIZE / 2, y: 73.5 + STAMP_SIZE / 2 });
 /** A stamp let go within this many card units of its spot's centre snaps into it. */
 export const STAMP_SNAP = 260;

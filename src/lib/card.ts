@@ -21,7 +21,7 @@ export function fromLayout(s: PlacedSticker, l: Layout): PlacedSticker {
 /** Photo types the card takes. */
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-export const LIMITS = { title: 60, wish: 300, name: 30, images: 6, imageBytes: 25 * 1024 * 1024, stickers: 60 } as const;
+export const LIMITS = { title: 60, wish: 600, name: 30, images: 6, imageBytes: 25 * 1024 * 1024, stickers: 60 } as const;
 
 /** x/y are the sticker's top-left corner in card units. side "back" puts it on the photos; otherwise it's on the message.
  * rotation is clockwise degrees about its centre, -180 to 180; cards saved before it existed have none, which is 0. */
@@ -34,12 +34,14 @@ export type Crop = { x: number; y: number; w: number; h: number };
 /** No crop shows the middle square, like object-fit: cover. */
 export type Photo = { src: string; crop?: Crop };
 
-/** Images are resized in the browser and kept as data URLs, so a whole card is one small JSON document.
+/** Images are resized in the browser and kept as data URLs while editing; a shared card links to its own photo files instead.
  * images has one entry per photo frame, in order; null leaves that frame empty.
- * stamp names one of STAMPS for the cover's corner; null is no stamp yet. */
-export type CardData = { title: string; wish: string; name: string; images: (Photo | null)[]; stickers: PlacedSticker[]; stamp: string | null };
+ * stamp names one of STAMPS for the cover's corner; null is no stamp yet.
+ * frames is how many photo frames the back has (1–6), picked on the card or in the drawer; 0 is none picked yet.
+ * Images past it are kept while editing but not shared. */
+export type CardData = { title: string; wish: string; name: string; images: (Photo | null)[]; frames: number; stickers: PlacedSticker[]; stamp: string | null };
 
-export const EMPTY_CARD: CardData = { title: "", wish: "", name: "", images: [], stickers: [], stamp: null };
+export const EMPTY_CARD: CardData = { title: "", wish: "", name: "", images: [], frames: 0, stickers: [], stamp: null };
 
 export type TextField = "title" | "wish" | "name";
 /** Required fields left empty; the drawer words the message in the visitor's language. */
@@ -55,6 +57,8 @@ export function missingFields(card: CardData): FieldErrors {
 // ~960px WebP/JPEG photos stay well under this; it stops one request from storing megabytes.
 const MAX_IMAGE_CHARS = 1_200_000;
 const IMAGE_URL = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
+/** A shared card's photo, stored as its own file (lib/store.ts) and served by app/c/[id]/[photo]. */
+const PHOTO_PATH = /^\/c\/[A-Za-z0-9_-]{12}\/[0-5]\.(webp|jpeg|png)$/;
 const STICKER_NAMES = new Set(STICKERS.map((s) => s.name));
 const STAMP_NAMES = new Set(STAMPS.map((s) => s.name));
 
@@ -75,7 +79,7 @@ export function parseCard(input: unknown): CardData | string {
     }
     // cards saved before frames and crops were a list of data URLs
     const p = (typeof img === "string" ? { src: img } : img) as Record<string, unknown> | null;
-    if (!p || typeof p.src !== "string" || p.src.length > MAX_IMAGE_CHARS || !IMAGE_URL.test(p.src)) return "One of the images isn't a supported photo.";
+    if (!p || typeof p.src !== "string" || p.src.length > MAX_IMAGE_CHARS || !(IMAGE_URL.test(p.src) || PHOTO_PATH.test(p.src))) return "One of the images isn't a supported photo.";
     if (p.crop === undefined) {
       images.push({ src: p.src });
       continue;
@@ -96,5 +100,8 @@ export function parseCard(input: unknown): CardData | string {
   // cards saved before the stamp could be chosen all had the Santa one
   const stamp = c.stamp === undefined ? "Santa" : c.stamp;
   if (stamp !== null && (typeof stamp !== "string" || !STAMP_NAMES.has(stamp))) return "The stamp is unknown.";
-  return { title: c.title, wish: c.wish, name: c.name, images, stickers, stamp };
+  // cards saved before the layout could be chosen all had six frames
+  const frames = c.frames === undefined ? LIMITS.images : c.frames;
+  if (typeof frames !== "number" || !Number.isInteger(frames) || frames < 0 || frames > LIMITS.images) return "The photo layout is unknown.";
+  return { title: c.title, wish: c.wish, name: c.name, images, frames, stickers, stamp };
 }
