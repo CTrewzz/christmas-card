@@ -5,6 +5,8 @@
   left: 50%;
   bottom: 36px;
   translate: -50% 0;
+  /* left: 50% leaves only half the screen to size in; on phones that squeezed the Stamps button to nothing */
+  width: max-content;
 }
 
 @media (max-height: 640px) {
