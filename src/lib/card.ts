@@ -39,14 +39,13 @@ export type CardData = { title: string; wish: string; name: string; images: (Pho
 export const EMPTY_CARD: CardData = { title: "", wish: "", name: "", images: [], stickers: [], stamp: null };
 
 export type TextField = "title" | "wish" | "name";
-export type FieldErrors = Partial<Record<TextField, string>>;
-
-const REQUIRED: Record<TextField, string> = { title: "Add a title.", wish: "Write your wish.", name: "Add your name." };
+/** Required fields left empty; the drawer words the message in the visitor's language. */
+export type FieldErrors = Partial<Record<TextField, true>>;
 
 /** Required text a card still needs before it can be saved or shared. */
 export function missingFields(card: CardData): FieldErrors {
   const errors: FieldErrors = {};
-  for (const key of Object.keys(REQUIRED) as TextField[]) if (!card[key].trim()) errors[key] = REQUIRED[key];
+  for (const key of ["title", "wish", "name"] as const) if (!card[key].trim()) errors[key] = true;
   return errors;
 }
 

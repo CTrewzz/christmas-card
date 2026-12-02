@@ -14,10 +14,12 @@ import { gsap, reducedMotion, useGSAP } from "./motion";
 import { ShareDialog, type ShareState } from "./ShareDialog";
 import { StickerLayer } from "./StickerLayer";
 import { StickerWheel } from "./StickerWheel";
+import { useText } from "./TextProvider";
 
 /** The sender's screen: an empty card to fill in with the drawer, decorate with stickers and share as a link. */
 export function CardEditor() {
   const { scale, layout } = useFitScale();
+  const t = useText();
   const stageRef = useRef<HTMLDivElement>(null);
   const [card, setCard] = useState<CardData>(EMPTY_CARD);
   const [revealed, setRevealed] = useState(false);
@@ -139,13 +141,13 @@ export function CardEditor() {
     try {
       const res = await fetch("/api/cards", { method: "POST", headers: { "Content-Type": "application/json" }, body: json });
       const data: { id?: string; url?: string; error?: string } = await res.json().catch(() => ({}));
-      if (!res.ok || !data.id) throw new Error(data.error ?? "Your card couldn't be saved. Try again.");
+      if (!res.ok || !data.id) throw new Error(data.error ?? t.saveFailed);
       const url = data.url ?? `${location.origin}/c/${data.id}`;
       rememberMine(data.id);
       lastShared.current = { json, url };
       setShare({ status: "done", url });
     } catch (e) {
-      setShare({ status: "error", error: e instanceof Error && e.message !== "Failed to fetch" ? e.message : "Check your connection and try again." });
+      setShare({ status: "error", error: e instanceof Error && e.message !== "Failed to fetch" ? e.message : t.offline });
     } finally {
       setSharing(false);
     }
@@ -210,15 +212,12 @@ export function CardEditor() {
       />
 
       {/* switch between the message and the photos while editing; same state as peeling by hand */}
-      <div className={`aui-seg ${styles.sides}`} role="radiogroup" aria-label="Card side">
-        {(["Message", "Images"] as const).map((label) => {
-          const checked = revealed === (label === "Images");
-          return (
-            <button key={label} type="button" role="radio" aria-checked={checked} className="aui-seg__item aui-reset label-sm" onClick={() => setRevealed(label === "Images")}>
-              {label}
-            </button>
-          );
-        })}
+      <div className={`aui-seg ${styles.sides}`} role="radiogroup" aria-label={t.cardSide}>
+        {([false, true] as const).map((images) => (
+          <button key={String(images)} type="button" role="radio" aria-checked={revealed === images} className="aui-seg__item aui-reset label-sm" onClick={() => setRevealed(images)}>
+            {images ? t.images : t.message}
+          </button>
+        ))}
       </div>
 
       <div ref={rootRef} className={styles.root}>
@@ -237,10 +236,10 @@ export function CardEditor() {
         )}
         <div className={styles.controls}>
           <button type="button" className="aui-btn" data-type="primary" data-variant="filled" data-size="md" onClick={() => openDrawer()}>
-            <span className="aui-btn__text label-sm">Edit Card</span>
+            <span className="aui-btn__text label-sm">{t.editCard}</span>
           </button>
           <button type="button" className="aui-btn" data-type="neutral" data-variant="stroke" data-size="md" onClick={shareCard} disabled={sharing} aria-busy={sharing}>
-            <span className="aui-btn__text label-sm">{sharing ? "Sharing…" : "Share Card"}</span>
+            <span className="aui-btn__text label-sm">{sharing ? t.sharing : t.shareCard}</span>
           </button>
           <button
             type="button"
@@ -252,7 +251,7 @@ export function CardEditor() {
             onClick={() => showWheel(wheel === "stickers" ? null : "stickers")}
           >
             <RiEmojiStickerLine className="aui-icon" />
-            <span className="aui-btn__text label-sm">Stickers</span>
+            <span className="aui-btn__text label-sm">{t.stickers}</span>
           </button>
           {/* on the photos side the Stamps button folds away, right edge first */}
           <div className={styles.collapse} data-collapsed={revealed || undefined} inert={revealed}>
@@ -267,7 +266,7 @@ export function CardEditor() {
                 onClick={() => showWheel(wheel === "stamps" ? null : "stamps")}
               >
                 <RiMailLine className="aui-icon" />
-                <span className="aui-btn__text label-sm">Stamps</span>
+                <span className="aui-btn__text label-sm">{t.stamps}</span>
               </button>
             </div>
           </div>

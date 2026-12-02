@@ -6,6 +6,7 @@ import { CARD_H, CARD_W, LANDSCAPE, PORTRAIT, type CardData, type CardSide, type
 import { stampSrc } from "@/lib/stamps";
 import styles from "./Card.module.css";
 import { PEEL_PAD, usePeel } from "./peel/usePeel";
+import { useText } from "./TextProvider";
 
 /** Photo slots on the back of the card, as top-left corners in card units: 3 × 2, or 2 × 3 in portrait.
  * The 280px frames are spaced evenly in the 1105 × 701 panel: 47 units apart (and from its edges) across the short side, ~67 along the long one. */
@@ -77,6 +78,7 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
   const [contentKey, setContentKey] = useState<unknown[]>([card, snapshotKey]);
   if (contentKey[0] !== card || contentKey[1] !== snapshotKey) setContentKey([card, snapshotKey]);
   const peel = usePeel({ open, onOpenChange, enabled: peelable, scale, size: layout, stageRef, frontRef, canvasRef, contentKey });
+  const t = useText();
 
   const portrait = layout === PORTRAIT;
   // Figma "Cover": the striped paper behind the message
@@ -98,12 +100,12 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
             {/* eslint-disable-next-line @next/next/no-img-element -- static SVG with Figma's shadows, drawn at its own size */}
             <img src={coverBack} alt="" className={styles.bg} draggable={false} />
             <div className={styles.panel} />
-            <ul className={styles.slots} aria-label="Photos">
+            <ul className={styles.slots} aria-label={t.photos}>
             {slots(portrait).map((pos, i) => {
               const photo = card.images[i];
               return (
                 <li key={i} className={styles.slot} style={pos} data-filled={photo ? "" : undefined}>
-                  {photo && <PhotoView photo={photo} alt={`Photo ${i + 1}`} className={styles.photo} />}
+                  {photo && <PhotoView photo={photo} alt={t.photo(i + 1)} className={styles.photo} />}
                 </li>
               );
             })}
@@ -127,7 +129,7 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
                     style={{ "--z": scale } as CSSProperties}
                     tabIndex={0}
                     role="group"
-                    aria-label={`${card.stamp} stamp. Delete removes it.`}
+                    aria-label={t.stampSelected(card.stamp)}
                     data-stamp
                     onPointerDown={(e) => (e.stopPropagation(), e.preventDefault(), e.currentTarget.focus())}
                     onClick={(e) => e.stopPropagation()}
@@ -149,7 +151,7 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
                       data-full-radius
                       data-peel-ignore
                       style={{ scale: 1 / scale }}
-                      aria-label={`Remove ${card.stamp} stamp`}
+                      aria-label={t.removeStamp(card.stamp)}
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={(e) => (e.stopPropagation(), onRemoveStamp())}
                     >
@@ -158,27 +160,32 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
                   </div>
                 ) : (
                   // eslint-disable-next-line @next/next/no-img-element -- static image drawn into the peel snapshot
-                  <img src={stampSrc(card.stamp)} alt={`${card.stamp} stamp`} className={styles.stamp} draggable={false} />
+                  <img src={stampSrc(card.stamp)} alt={t.stamp(card.stamp)} className={styles.stamp} draggable={false} />
                 ))}
               {stampSlot && (
                 <div className={`${styles.stamp} ${styles.stampSlot}`} data-near={stampSlot === "near" || undefined} data-stamp-slot aria-hidden>
-                  {!card.stamp && "Stamp"}
+                  {!card.stamp && t.stampSpot}
                 </div>
               )}
               <div className={styles.message}>
-                <h1 className={styles.title}>{card.title || "Title"}</h1>
-                <p className={styles.wish}>{card.wish || "Your Wish"}</p>
+                <h1 className={styles.title}>{card.title || t.title}</h1>
+                <p className={styles.wish}>{card.wish || t.wish}</p>
               </div>
-              <p className={styles.signature}>Love, {card.name || "Name"}</p>
+              <p className={styles.signature}>
+                {t.love} {card.name || t.name}
+              </p>
               {/* Figma Cover: a hand-drawn arrow pointing at the bottom-right corner */}
               {peelable && (
                 <>
                   {/* eslint-disable-next-line @next/next/no-img-element -- small static SVG */}
                   <img src="/card/peel-arrow.svg" alt="" className={styles.hintArrow} draggable={false} />
                   <p className={styles.hintText}>
-                    Peel
-                    <br />
-                    to open
+                    {t.peel.map((line, i) => (
+                      <span key={i}>
+                        {i > 0 && <br />}
+                        {line}
+                      </span>
+                    ))}
                   </p>
                 </>
               )}

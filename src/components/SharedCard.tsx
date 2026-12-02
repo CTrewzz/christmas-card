@@ -7,6 +7,7 @@ import { isMine } from "@/lib/mine";
 import { Card, useFitScale } from "./Card";
 import styles from "./Controls.module.css";
 import { StickerLayer } from "./StickerLayer";
+import { useText } from "./TextProvider";
 
 const noSubscribe = () => () => {};
 
@@ -14,6 +15,7 @@ const noSubscribe = () => () => {};
  * Once it's been opened, a single button invites them to make a card of their own (not on cards you sent yourself). */
 export function SharedCard({ id, card }: { id: string; card: CardData }) {
   const { scale, layout } = useFitScale();
+  const t = useText();
   const hasPhotos = card.images.some(Boolean);
   const [revealed, setRevealed] = useState(false);
   // a card with no photos can't be opened, so its invitation shows from the start
@@ -41,7 +43,7 @@ export function SharedCard({ id, card }: { id: string; card: CardData }) {
         <div className={`${styles.root} ${styles.invite}`}>
           <div className={styles.controls}>
             <Link className="aui-btn" data-type="primary" data-variant="filled" data-size="md" href="/">
-              <span className="aui-btn__text label-sm">Create Your Card</span>
+              <span className="aui-btn__text label-sm">{t.createYourCard}</span>
             </Link>
           </div>
         </div>

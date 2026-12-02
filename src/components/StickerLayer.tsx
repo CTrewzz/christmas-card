@@ -7,6 +7,7 @@ import { fromLayout, toLayout, type Layout, type PlacedSticker } from "@/lib/car
 import { STICKER_MAX, STICKER_MIN, STICKERS } from "@/lib/stickers";
 import { gsap, reducedMotion, useGSAP } from "./motion";
 import styles from "./StickerLayer.module.css";
+import { useText } from "./TextProvider";
 
 type Props = {
   /** Saved in landscape units; shown and edited on the card's current layout. */
@@ -38,6 +39,7 @@ export function StickerLayer({ stickers, scale, layout, onChange, selected, onSe
   const [live, setLive] = useState<PlacedSticker | null>(null);
   const from = useRef<{ x: number; y: number; s: PlacedSticker; cx: number; cy: number } | null>(null);
   const editable = Boolean(onChange);
+  const t = useText();
 
   useGSAP(
     () => {
@@ -129,7 +131,7 @@ export function StickerLayer({ stickers, scale, layout, onChange, selected, onSe
             {...(editable && {
               tabIndex: 0,
               role: "group",
-              "aria-label": `${s.sticker} sticker. Arrow keys move it, [ and ] rotate it, Delete removes it.`,
+              "aria-label": t.stickerSelected(s.sticker),
               onFocus: () => onSelect?.(s.id),
               onBlur: (e) => !e.currentTarget.contains(e.relatedTarget) && onSelect?.(null),
               onKeyDown: (e) => onKeyDown(e, saved),
@@ -137,7 +139,7 @@ export function StickerLayer({ stickers, scale, layout, onChange, selected, onSe
               ...dragHandlers(saved),
             })}
           >
-            <Image src={art(s.sticker)} alt={editable ? "" : `${s.sticker} sticker`} width={240} height={240} loading="eager" draggable={false} />
+            <Image src={art(s.sticker)} alt={editable ? "" : t.sticker(s.sticker)} width={240} height={240} loading="eager" draggable={false} />
             {isSelected && (
               <>
                 {CORNERS.map(([sx, sy]) => (
@@ -164,7 +166,7 @@ export function StickerLayer({ stickers, scale, layout, onChange, selected, onSe
                   data-full-radius
                   data-peel-ignore
                   style={{ scale: 1 / scale }}
-                  aria-label={`Remove ${s.sticker} sticker`}
+                  aria-label={t.removeSticker(s.sticker)}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => (e.stopPropagation(), remove(s.id))}
                 >

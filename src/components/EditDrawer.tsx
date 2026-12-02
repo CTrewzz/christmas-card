@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "r
 import { LIMITS, type CardData, type FieldErrors, type Photo, type TextField } from "@/lib/card";
 import styles from "./EditDrawer.module.css";
 import { ImageUploads } from "./ImageUploads";
+import { useText } from "./TextProvider";
 
 type Props = {
   open: boolean;
@@ -25,6 +26,7 @@ type Props = {
 
 export function EditDrawer({ open, card, errors, onChange, onImages, onSave, onStartOver, onCancel, onDismiss }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const t = useText();
   // counts openings, so the image field can clear the last visit's failed uploads
   const [session, setSession] = useState(0);
   const [wasOpen, setWasOpen] = useState(open);
@@ -57,10 +59,10 @@ export function EditDrawer({ open, card, errors, onChange, onImages, onSave, onS
         <header className="aui-drawer__header" data-size="sm">
           <div className="aui-drawer__titles">
             <h2 id="edit-card-title" className="label-lg" style={{ margin: 0 }}>
-              Edit Card
+              {t.editTitle}
             </h2>
           </div>
-          <button type="button" className="aui-cbtn" data-variant="ghost" data-size="lg" aria-label="Close without saving" onClick={onCancel}>
+          <button type="button" className="aui-cbtn" data-variant="ghost" data-size="lg" aria-label={t.closeWithoutSaving} onClick={onCancel}>
             <RiCloseLine className="aui-icon" />
           </button>
         </header>
@@ -71,20 +73,20 @@ export function EditDrawer({ open, card, errors, onChange, onImages, onSave, onS
           noValidate
           onSubmit={(e) => (e.preventDefault(), onSave())}
         >
-          <Field id="title" label="Title" required error={errors.title} hint="Give your best title">
+          <Field id="title" label={t.title} required error={errors.title && t.required.title} hint={t.titleHint}>
             <div className="aui-input" data-size="md" data-state={errors.title ? "error" : undefined}>
               <div className="aui-input__main">
-                <input id="title" className="aui-input__el paragraph-sm" placeholder="Title" maxLength={LIMITS.title} value={card.title} onChange={set("title")} autoFocus aria-invalid={!!errors.title} aria-describedby="title-hint" />
+                <input id="title" className="aui-input__el paragraph-sm" placeholder={t.title} maxLength={LIMITS.title} value={card.title} onChange={set("title")} autoFocus aria-invalid={!!errors.title} aria-describedby="title-hint" />
               </div>
             </div>
           </Field>
 
-          <Field id="wish" label="Your Wish" required error={errors.wish} hint={`${card.wish.length}/${LIMITS.wish} characters`} info>
+          <Field id="wish" label={t.wish} required error={errors.wish && t.required.wish} hint={t.characters(card.wish.length, LIMITS.wish)} info>
             <div className="aui-textarea" data-state={errors.wish ? "error" : undefined}>
               <textarea
                 id="wish"
                 className="aui-textarea__el paragraph-sm"
-                placeholder="May this festive season bring you an abundance of happiness, laughter, and unforgettable memories. Here's to a holiday filled with warmth and light!"
+                placeholder={t.wishPlaceholder}
                 maxLength={LIMITS.wish}
                 rows={3}
                 value={card.wish}
@@ -95,10 +97,10 @@ export function EditDrawer({ open, card, errors, onChange, onImages, onSave, onS
             </div>
           </Field>
 
-          <Field id="name" label="Your Name" required error={errors.name}>
+          <Field id="name" label={t.yourName} required error={errors.name && t.required.name}>
             <div className="aui-input" data-size="md" data-state={errors.name ? "error" : undefined}>
               <div className="aui-input__main">
-                <input id="name" className="aui-input__el paragraph-sm" placeholder="Name" maxLength={LIMITS.name} value={card.name} onChange={set("name")} autoComplete="name" aria-invalid={!!errors.name} aria-describedby="name-hint" />
+                <input id="name" className="aui-input__el paragraph-sm" placeholder={t.name} maxLength={LIMITS.name} value={card.name} onChange={set("name")} autoComplete="name" aria-invalid={!!errors.name} aria-describedby="name-hint" />
               </div>
             </div>
           </Field>
@@ -122,11 +124,11 @@ export function EditDrawer({ open, card, errors, onChange, onImages, onSave, onS
             onBlur={() => setConfirming(false)}
           >
             <span className="aui-btn__text label-sm" aria-live="polite">
-              {confirming ? "Clear Everything?" : "Start Over"}
+              {confirming ? t.clearEverything : t.startOver}
             </span>
           </button>
           <button type="submit" form="edit-card-form" className="aui-btn" data-type="neutral" data-variant="stroke" data-size="md">
-            <span className="aui-btn__text label-sm">Save Changes</span>
+            <span className="aui-btn__text label-sm">{t.saveChanges}</span>
           </button>
         </footer>
       </div>

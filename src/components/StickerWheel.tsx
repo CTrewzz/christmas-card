@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { gsap, reducedMotion, useGSAP } from "./motion";
 import styles from "./Controls.module.css";
+import { useText } from "./TextProvider";
 
 /** Place an item: at a screen point when dropped, or in its default place when just clicked.
  * tilt is how far the dragged item was leaning (degrees) when let go, so its landing can swing on from there. */
@@ -16,8 +17,8 @@ type Props = {
   items: { name: string; src: string }[];
   /** Indexes into items, one list per page. */
   pages: number[][];
-  /** "sticker" or "stamp", for labels. */
-  kind: string;
+  /** Which labels to use. */
+  kind: "sticker" | "stamp";
   onPick: OnPick;
   /** Follows a drag: the pointer while dragging, then null on release. */
   onMove?: (at: { x: number; y: number } | null) => void;
@@ -90,6 +91,7 @@ function sector(i: number, n: number) {
 export function StickerWheel({ ref, size, items, pages, kind, onPick, onMove }: Props) {
   const [page, setPage] = useState(0);
   const next = (page + 1) % pages.length;
+  const labels = useText().wheel[kind];
   const slotSel = `.${styles.slot}`;
 
   // Grows out of the toolbar button on open
@@ -144,7 +146,7 @@ export function StickerWheel({ ref, size, items, pages, kind, onPick, onMove }: 
 
   const slots = pages[page];
   return (
-    <div ref={ref} className={styles.wheel} role="group" aria-label={`${kind[0].toUpperCase()}${kind.slice(1)}s`}>
+    <div ref={ref} className={styles.wheel} role="group" aria-label={labels.group}>
       <svg className={styles.wheelBg} width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden>
         {slots.map((_, i) => (
           <path key={i} d={sector(i, slots.length)} />
@@ -159,7 +161,7 @@ export function StickerWheel({ ref, size, items, pages, kind, onPick, onMove }: 
             type="button"
             className={styles.slot}
             style={{ left: SIZE / 2 + r * Math.cos(a), top: SIZE / 2 + r * Math.sin(a) }}
-            aria-label={`Add ${items[index].name} ${kind}`}
+            aria-label={labels.add(items[index].name)}
             onPointerDown={(e) => startDrag(e, index)}
             onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onPick(index, null))}
           >
@@ -167,7 +169,7 @@ export function StickerWheel({ ref, size, items, pages, kind, onPick, onMove }: 
           </button>
         );
       })}
-      <button type="button" className={styles.centre} style={{ width: R_CENTRE * 2, height: R_CENTRE * 2 }} aria-label={`Show more ${kind}s (page ${next + 1} of ${pages.length})`} onClick={showNext}>
+      <button type="button" className={styles.centre} style={{ width: R_CENTRE * 2, height: R_CENTRE * 2 }} aria-label={labels.more(next + 1, pages.length)} onClick={showNext}>
         {pages[next].slice(0, 4).map((index, i) => (
           <Image key={index} src={items[index].src} alt="" width={30} height={30} draggable={false} className={styles.peek} data-i={i} />
         ))}

@@ -6,6 +6,7 @@ import { LIMITS, type Crop, type Photo } from "@/lib/card";
 import { PhotoView } from "./Card";
 import { CropDialog } from "./CropDialog";
 import styles from "./ImageUploads.module.css";
+import { useText } from "./TextProvider";
 
 const TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX_SIDE = 960;
@@ -52,6 +53,7 @@ async function toDataUrl(blob: Blob): Promise<string> {
 
 /** The drawer's Images field: one tile per photo frame on the card (3 × 2), each uploaded, cropped, replaced or removed on its own. */
 export function ImageUploads({ images, onImages, session }: Props) {
+  const t = useText();
   const [pending, setPending] = useState<Record<number, Upload>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
@@ -93,7 +95,7 @@ export function ImageUploads({ images, onImages, session }: Props) {
     } catch {
       if (!removed.current.has(u.id)) {
         update(i, { ...u, status: "error" });
-        setNotice(`Photo ${i + 1} couldn't be read. Try again.`);
+        setNotice(t.photoUnreadable(i + 1));
       }
     }
   }
@@ -101,8 +103,8 @@ export function ImageUploads({ images, onImages, session }: Props) {
   function addFile(i: number, file: File | undefined) {
     if (!file) return;
     const u: Upload = { id: crypto.randomUUID(), file, loaded: 0, status: "progress" };
-    const reason = !TYPES.includes(file.type) ? "Only JPEG, PNG and WebP images." : file.size > LIMITS.imageBytes ? `Larger than ${MAX_MB} MB.` : null;
-    setNotice(reason && `Photo ${i + 1}: ${reason}`);
+    const reason = !TYPES.includes(file.type) ? t.wrongType : file.size > LIMITS.imageBytes ? t.tooLarge(MAX_MB) : null;
+    setNotice(reason && `${t.photo(i + 1)}: ${reason}`);
     if (reason) update(i, { ...u, status: "error", reason });
     else process(i, u);
   }
@@ -120,59 +122,59 @@ export function ImageUploads({ images, onImages, session }: Props) {
   return (
     <div className="aui-field">
       <span className="aui-label label-sm" id="images-label">
-        Images
+        {t.images}
       </span>
       <ul className={styles.grid} aria-labelledby="images-label" aria-describedby="images-hint">
         {Array.from({ length: LIMITS.images }, (_, i) => {
           const photo = images[i];
           const u = pending[i];
-          const label = `Photo ${i + 1}`;
+          const label = t.photo(i + 1);
           return (
             <li key={i} className={styles.tile} data-state={u?.status ?? (photo ? "filled" : "empty")} data-drag={dragOver === i || undefined} {...(u ? {} : dropHandlers(i))}>
               {u?.status === "progress" ? (
                 <>
                   <RiLoader2Fill className={`aui-icon ${styles.spinner}`} aria-hidden />
-                  <div className={`aui-progress ${styles.progress}`} data-color="blue" role="progressbar" aria-label={`Uploading ${label}`} aria-valuenow={Math.round((u.loaded / u.file.size) * 100)} aria-valuemin={0} aria-valuemax={100}>
+                  <div className={`aui-progress ${styles.progress}`} data-color="blue" role="progressbar" aria-label={t.uploading(label)} aria-valuenow={Math.round((u.loaded / u.file.size) * 100)} aria-valuemin={0} aria-valuemax={100}>
                     <div className="aui-progress__fill" style={{ width: `${Math.max((u.loaded / u.file.size) * 100, 4)}%` }} />
                   </div>
-                  <button type="button" className={`aui-cbtn ${styles.corner}`} data-variant="white" data-size="lg" data-full-radius aria-label={`Cancel ${label}`} onClick={() => cancel(i)}>
+                  <button type="button" className={`aui-cbtn ${styles.corner}`} data-variant="white" data-size="lg" data-full-radius aria-label={t.cancelPhoto(label)} onClick={() => cancel(i)}>
                     <RiCloseLine className="aui-icon" />
                   </button>
                 </>
               ) : u?.status === "error" ? (
                 <>
                   <RiErrorWarningFill className={`aui-icon ${styles.errorIcon}`} aria-hidden />
-                  <span className={`paragraph-xs ${styles.failed}`}>Failed</span>
+                  <span className={`paragraph-xs ${styles.failed}`}>{t.failed}</span>
                   {!u.reason && (
                     <button type="button" className="aui-link" data-variant="error" data-size="md" data-underline onClick={() => process(i, u)}>
-                      <span className="aui-link__text label-xs">Try Again</span>
+                      <span className="aui-link__text label-xs">{t.tryAgain}</span>
                     </button>
                   )}
-                  <button type="button" className={`aui-cbtn ${styles.corner}`} data-variant="white" data-size="lg" data-full-radius aria-label={`Dismiss ${label}`} onClick={() => (cancel(i), setNotice(null))}>
+                  <button type="button" className={`aui-cbtn ${styles.corner}`} data-variant="white" data-size="lg" data-full-radius aria-label={t.dismiss(label)} onClick={() => (cancel(i), setNotice(null))}>
                     <RiCloseLine className="aui-icon" />
                   </button>
                 </>
               ) : photo ? (
                 <>
-                  <button type="button" className={styles.thumbButton} aria-label={`Crop ${label}`} onClick={() => setCropping(i)}>
+                  <button type="button" className={styles.thumbButton} aria-label={t.cropPhoto(label)} onClick={() => setCropping(i)}>
                     <PhotoView photo={photo} alt="" className={styles.thumb} />
                   </button>
                   <div className={styles.actions}>
-                    <button type="button" className="aui-cbtn" data-variant="white" data-size="lg" data-full-radius aria-label={`Crop ${label}`} title="Crop" onClick={() => setCropping(i)}>
+                    <button type="button" className="aui-cbtn" data-variant="white" data-size="lg" data-full-radius aria-label={t.cropPhoto(label)} title={t.crop} onClick={() => setCropping(i)}>
                       <RiCropLine className="aui-icon" />
                     </button>
-                    <label className={`aui-cbtn ${styles.replace}`} data-variant="white" data-size="lg" data-full-radius title="Replace">
-                      <input type="file" className="aui-sr" accept={TYPES.join(",")} aria-label={`Replace ${label}`} onChange={onPick(i)} />
+                    <label className={`aui-cbtn ${styles.replace}`} data-variant="white" data-size="lg" data-full-radius title={t.replace}>
+                      <input type="file" className="aui-sr" accept={TYPES.join(",")} aria-label={t.replacePhoto(label)} onChange={onPick(i)} />
                       <RiRefreshLine className="aui-icon" />
                     </label>
-                    <button type="button" className="aui-cbtn" data-variant="white" data-size="lg" data-full-radius aria-label={`Remove ${label}`} title="Remove" onClick={() => onImages((list) => setAt(list, i, null))}>
+                    <button type="button" className="aui-cbtn" data-variant="white" data-size="lg" data-full-radius aria-label={t.removePhoto(label)} title={t.remove} onClick={() => onImages((list) => setAt(list, i, null))}>
                       <RiDeleteBinLine className="aui-icon" />
                     </button>
                   </div>
                 </>
               ) : (
                 <label className={styles.empty}>
-                  <input type="file" className="aui-sr" accept={TYPES.join(",")} aria-label={`Add ${label}`} onChange={onPick(i)} />
+                  <input type="file" className="aui-sr" accept={TYPES.join(",")} aria-label={t.addPhoto(label)} onChange={onPick(i)} />
                   {dragOver === i ? <RiImageEditLine className="aui-icon" /> : <RiAddLine className="aui-icon" />}
                   <span className="label-xs">{label}</span>
                 </label>
@@ -184,7 +186,7 @@ export function ImageUploads({ images, onImages, session }: Props) {
 
       <p id="images-hint" className="aui-hint paragraph-xs" data-state={notice ? "error" : undefined} role={notice ? "alert" : undefined} style={{ margin: 0 }}>
         {notice ? <RiErrorWarningFill className="aui-icon" /> : <RiInformationFill className="aui-icon" />}
-        {notice ?? `${filled} of ${LIMITS.images} added. Each tile is a frame on the card. JPEG, PNG or WebP, up to ${MAX_MB} MB.`}
+        {notice ?? t.imagesHint(filled, LIMITS.images, MAX_MB)}
       </p>
 
       <CropDialog

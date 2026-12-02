@@ -4,6 +4,7 @@ import { RiCropLine } from "@remixicon/react";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type SyntheticEvent } from "react";
 import type { Crop, Photo } from "@/lib/card";
 import styles from "./CropDialog.module.css";
+import { useText } from "./TextProvider";
 
 /** Longest side of the photo in the dialog, in px. */
 const VIEW = 352;
@@ -46,6 +47,7 @@ type Props = {
 /** GitHub-style cropper: the whole photo with a square you drag to move and pull by a corner to zoom. */
 export function CropDialog({ photo, onApply, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const t = useText();
   const [view, setView] = useState<Size | null>(null);
   const [box, setBox] = useState<Box>({ x: 0, y: 0, s: 0 });
   const drag = useRef<{ mode: Mode; px: number; py: number; box: Box } | null>(null);
@@ -117,10 +119,10 @@ export function CropDialog({ photo, onApply, onClose }: Props) {
         </span>
         <div className="aui-modal__titles">
           <h2 id="crop-title" className="aui-modal__title label-md" style={{ margin: 0 }}>
-            Crop your photo
+            {t.cropTitle}
           </h2>
           <p className="aui-modal__desc paragraph-sm" style={{ margin: 0 }}>
-            Drag the square to pick what shows in the frame. Pull a corner to zoom.
+            {t.cropDesc}
           </p>
         </div>
       </div>
@@ -136,7 +138,7 @@ export function CropDialog({ photo, onApply, onClose }: Props) {
                 style={{ left: box.x, top: box.y, width: box.s, height: box.s }}
                 tabIndex={0}
                 role="group"
-                aria-label="Crop area. Arrow keys move it, plus and minus zoom."
+                aria-label={t.cropArea}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={() => (drag.current = null)}
@@ -156,10 +158,10 @@ export function CropDialog({ photo, onApply, onClose }: Props) {
       <div className="aui-modal__footer">
         <div className="aui-modal__footer-actions">
           <button type="button" className="aui-btn" data-type="neutral" data-variant="stroke" data-size="sm" onClick={onClose}>
-            <span className="aui-btn__text label-sm">Cancel</span>
+            <span className="aui-btn__text label-sm">{t.cancel}</span>
           </button>
           <button type="button" className="aui-btn" data-type="primary" data-variant="filled" data-size="sm" onClick={apply} disabled={!view}>
-            <span className="aui-btn__text label-sm">Apply</span>
+            <span className="aui-btn__text label-sm">{t.apply}</span>
           </button>
         </div>
       </div>

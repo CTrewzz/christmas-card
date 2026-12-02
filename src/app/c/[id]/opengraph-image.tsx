@@ -16,11 +16,11 @@ const dataUrl = async (file: string, type: string) =>
   `data:${type};base64,${(await readFile(path.join(process.cwd(), "public", file))).toString("base64")}`;
 const cover = await dataUrl("/card/cover.svg", "image/svg+xml");
 
-/** Indie Flower (the card's handwriting) as TTF, cut down to the characters drawn. Null falls back to the default font. */
+/** Caveat (the card's handwriting) as TTF, cut down to the characters drawn. Null falls back to the default font. */
 async function handFont(text: string): Promise<ArrayBuffer | null> {
   try {
     // with no browser user agent, Google Fonts serves TTF, which the image renderer needs (it can't read WOFF2)
-    const css = await (await fetch(`https://fonts.googleapis.com/css2?family=Indie+Flower&text=${encodeURIComponent(text)}`)).text();
+    const css = await (await fetch(`https://fonts.googleapis.com/css2?family=Caveat&text=${encodeURIComponent(text)}`)).text();
     const src = css.match(/src: url\((.+?)\) format\('(opentype|truetype)'\)/)?.[1];
     return src ? await (await fetch(src)).arrayBuffer() : null;
   } catch {
