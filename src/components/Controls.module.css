@@ -45,6 +45,13 @@
   }
 }
 
+/* the editing tools and, apart from them, Share */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-8);
+}
+
 .controls {
   --gap: var(--spacing-8);
   display: flex;
@@ -194,7 +201,7 @@
     width: 36px;
   }
 
-  /* Stickers and Stamps keep only their icons, so four buttons fit; the label stays for screen readers */
+  /* Stickers, Stamps and Start Over keep only their icons, so five buttons fit; the label stays for screen readers */
   .controls .phoneIcon {
     width: 36px;
   }

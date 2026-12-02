@@ -38,3 +38,9 @@
   gap: var(--spacing-16);
   margin: 0;
 }
+
+/* a field's placeholder goes as soon as it's focused, not once something is typed */
+.drawer :global(.aui-input__el:focus::placeholder),
+.drawer :global(.aui-textarea__el:focus::placeholder) {
+  color: transparent;
+}

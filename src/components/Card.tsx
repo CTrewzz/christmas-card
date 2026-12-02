@@ -1,8 +1,8 @@
 "use client";
 
-import { RiCloseLine } from "@remixicon/react";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { CARD_H, CARD_W, LANDSCAPE, PORTRAIT, type CardData, type CardSide, type Layout, type Photo } from "@/lib/card";
+import { RiCloseLine, RiErrorWarningFill, RiImageAddLine, RiLoader2Fill } from "@remixicon/react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ElementType, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { CARD_H, CARD_W, IMAGE_TYPES, LANDSCAPE, LIMITS, PORTRAIT, type CardData, type CardSide, type Layout, type Photo, type TextField } from "@/lib/card";
 import { stampSrc } from "@/lib/stamps";
 import styles from "./Card.module.css";
 import { PEEL_PAD, usePeel } from "./peel/usePeel";
@@ -66,17 +66,66 @@ type Props = {
   stampSlot?: "idle" | "near";
   /** Editing only: the placed stamp can be selected and removed (not moved, resized or turned). */
   onRemoveStamp?: () => void;
+  /** Editing only: the title, wish and name are typed straight onto the card. */
+  onEdit?: (field: TextField, value: string) => void;
+  /** Editing only: empty photo frames pick a photo; uploads[i] shows one being read or one that failed. */
+  onAddPhoto?: (i: number, file: File) => void;
+  uploads?: Record<number, "progress" | "error">;
 };
 
+/** Card text typed in place. Uncontrolled, so React never rewrites the text under the caret; it only syncs edits made
+ * elsewhere (the drawer, Start Over). The placeholder is CSS, shown while it's empty and not focused. */
+function Editable({ as: Tag, value, placeholder, max, multiline, onChange, className }: { as: ElementType; value: string; placeholder: string; max: number; multiline?: boolean; onChange: (v: string) => void; className: string }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    // not innerText: it reads "" while the message side is hidden behind the photos
+    if (document.activeElement !== el && el.textContent !== value) el.textContent = value;
+  }, [value]);
+  return (
+    <Tag
+      ref={ref}
+      className={`${className} ${styles.editable}`}
+      contentEditable="plaintext-only"
+      suppressContentEditableWarning
+      role="textbox"
+      aria-label={placeholder}
+      aria-multiline={multiline}
+      data-placeholder={placeholder}
+      spellCheck={false}
+      onKeyDown={(e: KeyboardEvent<HTMLElement>) => {
+        if (e.key === "Enter" && !multiline) e.preventDefault();
+        if (e.key === "Escape") e.currentTarget.blur();
+      }}
+      onInput={(e: FormEvent<HTMLElement>) => {
+        const el = e.currentTarget;
+        let text = el.innerText;
+        // a field cleared by deleting leaves a stray <br>, which would keep :empty (the placeholder) from matching
+        if (!text.replace(/\n/g, "")) text = "";
+        if (text.length > max) text = text.slice(0, max);
+        if (text !== el.innerText) {
+          el.textContent = text;
+          getSelection()?.selectAllChildren(el);
+          getSelection()?.collapseToEnd();
+        }
+        onChange(text);
+      }}
+    />
+  );
+}
+
 /** The scalloped card: message on the front, which peels away (WebGL page curl) to show up to six photos. */
-export function Card({ card, open, onOpenChange, peelable = true, scale, layout, stageRef: outerStageRef, onClick, snapshotKey, stickers, stampSlot, onRemoveStamp }: Props) {
+export function Card({ card, open, onOpenChange, peelable = true, scale, layout, stageRef: outerStageRef, onClick, snapshotKey, stickers, stampSlot, onRemoveStamp, onEdit, onAddPhoto, uploads = {} }: Props) {
   const ownStageRef = useRef<HTMLDivElement>(null);
   const stageRef = outerStageRef ?? ownStageRef;
   const frontRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // What has focus on the front changes how it looks (an empty field's placeholder shows only while it's not being typed in),
+  // so moving focus there retakes the snapshot too.
+  const [focused, setFocused] = useState<EventTarget | null>(null);
   // The snapshot key changes only when the front's content does (an inline array would change every render).
-  const [contentKey, setContentKey] = useState<unknown[]>([card, snapshotKey]);
-  if (contentKey[0] !== card || contentKey[1] !== snapshotKey) setContentKey([card, snapshotKey]);
+  const [contentKey, setContentKey] = useState<unknown[]>([card, snapshotKey, focused]);
+  if (contentKey[0] !== card || contentKey[1] !== snapshotKey || contentKey[2] !== focused) setContentKey([card, snapshotKey, focused]);
   const peel = usePeel({ open, onOpenChange, enabled: peelable, scale, size: layout, stageRef, frontRef, canvasRef, contentKey });
   const t = useText();
 
@@ -106,6 +155,20 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
               return (
                 <li key={i} className={styles.slot} style={pos} data-filled={photo ? "" : undefined}>
                   {photo && <PhotoView photo={photo} alt={t.photo(i + 1)} className={styles.photo} />}
+                  {!photo && onAddPhoto && (
+                    <label className={styles.addPhoto} data-state={uploads[i]}>
+                      <input
+                        type="file"
+                        className="aui-sr"
+                        accept={IMAGE_TYPES.join(",")}
+                        aria-label={t.addPhoto(t.photo(i + 1))}
+                        disabled={uploads[i] === "progress"}
+                        onChange={(e) => (e.target.files?.[0] && onAddPhoto(i, e.target.files[0]), (e.target.value = ""))}
+                      />
+                      {uploads[i] === "progress" ? <RiLoader2Fill className={styles.spin} /> : uploads[i] === "error" ? <RiErrorWarningFill /> : <RiImageAddLine />}
+                      {uploads[i] !== "progress" && <span>{uploads[i] === "error" ? t.failed : t.uploadPhoto}</span>}
+                    </label>
+                  )}
                 </li>
               );
             })}
@@ -115,7 +178,7 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
 
           {/* the front, with padding so its snapshot includes the scalloped shadow and stickers over the edge */}
           <div ref={frontRef} className={styles.front} style={{ "--pad": `${PEEL_PAD}px` } as CSSProperties} data-hidden={peel.phase !== "closed" || undefined} aria-hidden={open}>
-            <div className={styles.sheet} style={box}>
+            <div className={styles.sheet} style={box} onFocus={(e) => setFocused(e.target)} onBlur={() => setFocused(null)}>
               {/* eslint-disable-next-line @next/next/no-img-element -- static SVG with Figma's shadows, drawn at its own size */}
               <img src={cover} alt="" className={styles.bg} draggable={false} />
               {/* never shown here: the peel paints it on the back of the paper as it curls */}
@@ -168,11 +231,21 @@ export function Card({ card, open, onOpenChange, peelable = true, scale, layout,
                 </div>
               )}
               <div className={styles.message}>
-                <h1 className={styles.title}>{card.title || t.title}</h1>
-                <p className={styles.wish}>{card.wish || t.wish}</p>
+                {onEdit ? (
+                  <>
+                    <Editable as="h1" className={styles.title} value={card.title} placeholder={t.title} max={LIMITS.title} onChange={(v) => onEdit("title", v)} />
+                    <Editable as="p" className={styles.wish} value={card.wish} placeholder={t.wish} max={LIMITS.wish} multiline onChange={(v) => onEdit("wish", v)} />
+                  </>
+                ) : (
+                  <>
+                    <h1 className={styles.title}>{card.title || t.title}</h1>
+                    <p className={styles.wish}>{card.wish || t.wish}</p>
+                  </>
+                )}
               </div>
               <p className={styles.signature}>
-                {t.love} {card.name || t.name}
+                {t.love}{" "}
+                {onEdit ? <Editable as="span" className={styles.name} value={card.name} placeholder={t.name} max={LIMITS.name} onChange={(v) => onEdit("name", v)} /> : card.name || t.name}
               </p>
               {/* Figma Cover: a hand-drawn arrow pointing at the bottom-right corner */}
               {peelable && (

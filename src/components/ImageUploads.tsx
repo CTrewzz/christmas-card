@@ -2,13 +2,12 @@
 
 import { RiAddLine, RiCloseLine, RiCropLine, RiDeleteBinLine, RiErrorWarningFill, RiImageEditLine, RiInformationFill, RiLoader2Fill, RiRefreshLine } from "@remixicon/react";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { LIMITS, type Crop, type Photo } from "@/lib/card";
+import { IMAGE_TYPES, LIMITS, type Crop, type Photo } from "@/lib/card";
 import { PhotoView } from "./Card";
 import { CropDialog } from "./CropDialog";
 import styles from "./ImageUploads.module.css";
 import { useText } from "./TextProvider";
 
-const TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX_SIDE = 960;
 /** Local files load in milliseconds; keep the progress up long enough to be seen. */
 const MIN_PROGRESS_MS = 700;
@@ -28,7 +27,7 @@ type Props = {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The six frames with one of them replaced; frames keep their place, so a gap stays a gap. */
-const setAt = (list: Images, i: number, photo: Photo | null): Images => Array.from({ length: LIMITS.images }, (_, j) => (j === i ? photo : (list[j] ?? null)));
+export const setAt = (list: Images, i: number, photo: Photo | null): Images => Array.from({ length: LIMITS.images }, (_, j) => (j === i ? photo : (list[j] ?? null)));
 
 function read(file: File, onProgress: (loaded: number) => void): Promise<ArrayBuffer> {
   return new Promise((resolve, reject) => {
@@ -41,7 +40,7 @@ function read(file: File, onProgress: (loaded: number) => void): Promise<ArrayBu
 }
 
 /** Shrinks a photo to 960px on its longer side and re-encodes it (WebP, or JPEG where the browser can't write WebP). */
-async function toDataUrl(blob: Blob): Promise<string> {
+export async function toDataUrl(blob: Blob): Promise<string> {
   const bitmap = await createImageBitmap(blob);
   const k = Math.min(1, PHOTO_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bitmap.width * k), height: Math.round(bitmap.height * k) });
@@ -103,7 +102,7 @@ export function ImageUploads({ images, onImages, session }: Props) {
   function addFile(i: number, file: File | undefined) {
     if (!file) return;
     const u: Upload = { id: crypto.randomUUID(), file, loaded: 0, status: "progress" };
-    const reason = !TYPES.includes(file.type) ? t.wrongType : file.size > LIMITS.imageBytes ? t.tooLarge(MAX_MB) : null;
+    const reason = !IMAGE_TYPES.includes(file.type) ? t.wrongType : file.size > LIMITS.imageBytes ? t.tooLarge(MAX_MB) : null;
     setNotice(reason && `${t.photo(i + 1)}: ${reason}`);
     if (reason) update(i, { ...u, status: "error", reason });
     else process(i, u);
@@ -164,7 +163,7 @@ export function ImageUploads({ images, onImages, session }: Props) {
                       <RiCropLine className="aui-icon" />
                     </button>
                     <label className={`aui-cbtn ${styles.replace}`} data-variant="white" data-size="lg" data-full-radius title={t.replace}>
-                      <input type="file" className="aui-sr" accept={TYPES.join(",")} aria-label={t.replacePhoto(label)} onChange={onPick(i)} />
+                      <input type="file" className="aui-sr" accept={IMAGE_TYPES.join(",")} aria-label={t.replacePhoto(label)} onChange={onPick(i)} />
                       <RiRefreshLine className="aui-icon" />
                     </label>
                     <button type="button" className="aui-cbtn" data-variant="white" data-size="lg" data-full-radius aria-label={t.removePhoto(label)} title={t.remove} onClick={() => onImages((list) => setAt(list, i, null))}>
@@ -174,7 +173,7 @@ export function ImageUploads({ images, onImages, session }: Props) {
                 </>
               ) : (
                 <label className={styles.empty}>
-                  <input type="file" className="aui-sr" accept={TYPES.join(",")} aria-label={t.addPhoto(label)} onChange={onPick(i)} />
+                  <input type="file" className="aui-sr" accept={IMAGE_TYPES.join(",")} aria-label={t.addPhoto(label)} onChange={onPick(i)} />
                   {dragOver === i ? <RiImageEditLine className="aui-icon" /> : <RiAddLine className="aui-icon" />}
                   <span className="label-xs">{label}</span>
                 </label>

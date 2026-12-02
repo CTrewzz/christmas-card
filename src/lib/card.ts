@@ -18,6 +18,9 @@ export function fromLayout(s: PlacedSticker, l: Layout): PlacedSticker {
   return { ...s, x: Math.round((s.x + s.size / 2) * (CARD_W / l.w) - s.size / 2), y: Math.round((s.y + s.size / 2) * (CARD_H / l.h) - s.size / 2) };
 }
 
+/** Photo types the card takes. */
+export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
 export const LIMITS = { title: 60, wish: 300, name: 30, images: 6, imageBytes: 25 * 1024 * 1024, stickers: 60 } as const;
 
 /** x/y are the sticker's top-left corner in card units. side "back" puts it on the photos; otherwise it's on the message.

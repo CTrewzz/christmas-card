@@ -36,7 +36,6 @@ export function SharedCard({ id, card }: { id: string; card: CardData }) {
         peelable={hasPhotos}
         scale={scale}
         layout={layout}
-        onClick={() => setRevealed(false)}
         stickers={(side) => <StickerLayer stickers={card.stickers.filter((s) => sideOf(s) === side)} scale={scale} layout={layout} />}
       />
       {invited && !mine && (

@@ -250,3 +250,74 @@
   text-align: center;
   pointer-events: none;
 }
+
+/* editor: the title, wish and name are typed straight onto the card */
+.editable {
+  min-height: 1lh;
+  outline: none;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+  border-radius: 8px;
+  transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.editable:hover,
+.editable:focus {
+  box-shadow: 0 0 0 8px rgb(255 255 255 / 0.12);
+}
+
+/* the placeholder goes as soon as the field is clicked, not once something is typed */
+.editable:empty:not(:focus)::before {
+  content: attr(data-placeholder);
+}
+
+.name {
+  display: inline-block;
+  min-width: 1ch;
+}
+
+/* editor: an empty photo frame picks a photo */
+.addPhoto {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  /* the photos panel's green, on the white empty frame */
+  color: rgb(12 44 40 / 0.45);
+  font: 400 20px/1 var(--font-hand), cursive;
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.addPhoto svg {
+  width: 24px;
+  height: 24px;
+}
+
+.addPhoto:hover,
+.addPhoto:focus-within {
+  color: #0c2c28;
+}
+
+.addPhoto:has(:focus-visible) {
+  outline: 3px solid var(--primary-base);
+  outline-offset: -12px;
+  border-radius: 24px;
+}
+
+.addPhoto[data-state="error"] {
+  color: #c0392b;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
