@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Caveat, Inter } from "next/font/google";
 import { Suspense, type ReactNode } from "react";
 import { TextProvider } from "@/components/TextProvider";
@@ -28,6 +30,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="aui">
         <Suspense>
           <Localized>{children}</Localized>
+          <Analytics />
+          <SpeedInsights />
         </Suspense>
       </body>
     </html>
